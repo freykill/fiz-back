@@ -1,0 +1,20 @@
+import app from "./app";
+import { sequelize } from "./config/database";
+
+const PORT = process.env.PORT || 3001;
+
+(async () => {
+  try {
+    await sequelize.authenticate();
+    console.log("DB conectada correctamente.");
+
+    // await sequelize.sync();
+    // console.log("Modelos sincronizados.");
+
+    app.listen(PORT, () => {
+      console.log(`Servidor corriendo en http://localhost:${PORT}`);
+    });
+  } catch (error) {
+    console.error("Error al iniciar el servidor:", error);
+  }
+})();
