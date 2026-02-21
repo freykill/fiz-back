@@ -1,15 +1,28 @@
 import { Router } from "express";
 import { authMiddleware } from "../../middlewares/auth.middleware";
 import {
-  createTransaction,
-  getTransactions,
-  updateTransaction,
+  createTransactionController,
+  getTransactionsByUserController,
+  getTransactionByIdController,
+  updateTransactionController,
+  deleteTransactionController,
 } from "./transactions.controller";
 
-const transactionsRouter = Router();
+const transactionsRoutes = Router();
 
-transactionsRouter.post("/", authMiddleware, createTransaction);
-transactionsRouter.get("/", authMiddleware, getTransactions);
-transactionsRouter.put("/:id", authMiddleware, updateTransaction);
+// Crear transacción
+transactionsRoutes.post("/", authMiddleware, createTransactionController);
 
-export default transactionsRouter;
+// Listar transacciones por usuario
+transactionsRoutes.get("/", authMiddleware, getTransactionsByUserController);
+
+// Obtener transacción por ID
+transactionsRoutes.get("/:id", authMiddleware, getTransactionByIdController);
+
+// Actualizar transacción
+transactionsRoutes.put("/:id", authMiddleware, updateTransactionController);
+
+// Eliminar transacción
+transactionsRoutes.delete("/:id", authMiddleware, deleteTransactionController);
+
+export default transactionsRoutes;

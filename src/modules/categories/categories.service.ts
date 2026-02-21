@@ -1,62 +1,56 @@
 import { Category } from "../../models/categories.model";
-import { CategoryPayload } from "../../types";
-import { Op } from "sequelize";
 
-
-
-export const createCategory = async (idUser: number, payload: CategoryPayload) => {
-  if (!payload.name) throw new Error("Name is required");
-
+// Crear categoría
+export const createCategory = async (payload: {
+  name: string;
+  type: string;
+  color?: string;
+  idUser: number;
+}) => {
   const category = await Category.create({
-    idUser,
     name: payload.name,
-    icon: payload.icon || "",
-    createdAt: new Date(),
-    status: "A",
+    type: payload.type,
+    color: payload.color,
+    idUser: payload.idUser,
+    createdAt:new Date(),
   });
-
   return category;
 };
 
-export const getCategories = async (idUser: number, filters: Partial<Category & { page?: string; limit?: string }> = {}) => {
-  const filtros: any = {};
-
-  if (filters?.name) {
-    filtros["name"] = { [Op.like]: `%${filters.name}%` };
+// Listar categorías por usuario
+export const getCategoriesByUser = async (idUser: number, type?: string) => {
+  
+  const whereClause: any = { idUser };
+  if (type) {
+    whereClause.type = type;
   }
-
-  if (filters?.icon) {
-    filtros["icon"] = filters.icon;
-  }
-
-  filtros["idUser"] = idUser;
-
-  const offset = filters?.page && filters?.limit ? (Number(filters.page) - 1) * Number(filters.limit) : 0;
-  const limit = filters.limit ? Number(filters.limit) : 10;
-
-  const resp = await Category.findAndCountAll({
-    where: filtros,
-    offset,
-    limit,
+  return await Category.findAll({
+    where: whereClause,
+    order: [["createdAt", "DESC"]],
   });
-
-  return resp;
 };
 
-export const updateCategory = async (idUser: number, idCategorie: number, payload: CategoryPayload) => {
-  const category = await Category.findOne({
-    where: { idCategory: idCategorie, idUser },
-  });
-
+// Obtener categoría por ID
+export const getCategoryById = async (idCategory: number) => {
+  const category = await Category.findByPk(idCategory);
   if (!category) throw new Error("Category not found");
-
-  await category.update({
-    name: payload.name ?? category.name,
-    icon: payload.icon ?? category.icon,
-    status: payload.status ?? category.status,
-  });
-
   return category;
 };
 
+
+// Actualizar categoría
+export const updateCategory = async (idCategory: number, payload: Partial<{ name: string; type: string; color: string; }>) => {
+  const category = await Category.findByPk(idCategory);
+  if (!category) throw new Error("Category not found");
+  await category.update(payload);
+  return category;
+};
+
+// Eliminar categoría
+export const deleteCategory = async (idCategory: number) => {
+  const category = await Category.findByPk(idCategory);
+  if (!category) throw new Error("Category not found");
+  await category.destroy();
+  return true;
+};
 

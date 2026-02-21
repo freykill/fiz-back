@@ -3,9 +3,12 @@ import cors from "cors";
 
 import authRoutes from "./modules/auth/auth.routes";
 import dotenv from "dotenv";
-import categoriesRouter from "./modules/categories/categories.routes";
-import transactionsRouter from "./modules/transactions/transactions.routes";
+// import categoriesRouter from "./modules/categories/categories.routes";
+// import transactionsRouter from "./modules/transactions/transactions.routes";
 import userRoutes from "./modules/users/users.routes";
+import accountsRoutes from "./modules/accounts/accounts.routes";
+import categoriesRoutes from "./modules/categories/categories.routes";
+import transactionsRoutes from "./modules/transactions/transactions.routes";
 
 dotenv.config();
 
@@ -17,8 +20,9 @@ app.use(express.json());
 
 // Rutas
 app.use("/auth", authRoutes);
-app.use("/categories", categoriesRouter);
-app.use("/transactions", transactionsRouter )
+app.use("/accounts", accountsRoutes);
+app.use("/categories", categoriesRoutes);
+app.use("/transactions", transactionsRoutes);
 app.use("/users", userRoutes);
 
 // app.use("/users", userRoutes);

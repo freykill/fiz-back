@@ -1,24 +1,22 @@
 import { DataTypes, Model } from "sequelize";
-import type { Optional } from "sequelize";
 import { sequelize } from "../config/database";
 
-// Definición de los atributos en camelCase
 interface CategoryAttributes {
   idCategory?: number;
   name: string;
-  icon: string;
-  createdAt: Date;
+  type: string;
+  color?: string;
+  createdAt?: Date;
   idUser: number;
-  status: string;
 }
 
 export class Category extends Model<CategoryAttributes> implements CategoryAttributes {
-  public idCategory?: number;
+  public idCategory!: number;
   public name!: string;
-  public icon!: string;
+  public type!: string;
+  public color!: string;
   public createdAt!: Date;
   public idUser!: number;
-public status!: string;
 }
 
 Category.init(
@@ -31,11 +29,15 @@ Category.init(
       allowNull: false,
     },
     name: {
-      type: DataTypes.STRING(50),
-      allowNull: true,
+      type: DataTypes.STRING(100),
+      allowNull: false,
     },
-    icon: {
-      type: DataTypes.STRING(50),
+    type: {
+      type: DataTypes.STRING(10),
+      allowNull: false,
+    },
+    color: {
+      type: DataTypes.STRING(20),
       allowNull: true,
     },
     createdAt: {
@@ -48,10 +50,6 @@ Category.init(
       field: "id_user",
       allowNull: false,
     },
-    status: {
-      type: DataTypes.STRING(20),
-      allowNull: false,
-    }
   },
   {
     sequelize,

@@ -1,12 +1,28 @@
 import { Router } from "express";
-// import { authGuard } from "../../middlewares/auth.middleware";
 import { authMiddleware } from "../../middlewares/auth.middleware";
-import { createCategory, getCategories, updateCategory } from "./categories.controller";
-const categoriesRouter = Router();
+import {
+  createCategoryController,
+  getCategoriesByUserController,
+  getCategoryByIdController,
+  updateCategoryController,
+  deleteCategoryController,
+} from "./categories.controller";
 
-// Todas las rutas de categorías deben estar protegidas
-categoriesRouter.post("/", authMiddleware, createCategory);
-categoriesRouter.get("/", authMiddleware, getCategories);
-categoriesRouter.put("/:id", authMiddleware, updateCategory);
+const categoriesRoutes = Router();
 
-export default categoriesRouter;
+// Crear categoría
+categoriesRoutes.post("/", authMiddleware, createCategoryController);
+
+// Listar categorías por usuario
+categoriesRoutes.get("/", authMiddleware, getCategoriesByUserController);
+
+// Obtener categoría por ID
+categoriesRoutes.get("/:id", authMiddleware, getCategoryByIdController);
+
+// Actualizar categoría
+categoriesRoutes.put("/:id", authMiddleware, updateCategoryController);
+
+// Eliminar categoría
+categoriesRoutes.delete("/:id", authMiddleware, deleteCategoryController);
+
+export default categoriesRoutes;

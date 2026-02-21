@@ -1,43 +1,60 @@
-import { Op } from "sequelize";
-import { TransactionPayload } from "../../types";
 import { Transaction } from "../../models/transactions.model";
 
-export const createTransaction = async (idUser: number, payload: TransactionPayload) => {
-  return await Transaction.create({
-    ...payload,
-    idUser,
-    createdAt: new Date(),
+// Crear transacción
+export const createTransaction = async (payload: {
+  type: string;
+  amount: number;
+  description?: string;
+  transactionDate: Date;
+  idUser: number;
+  idAccount: number;
+  idCategory?: number;
+}) => {
+  const transaction = await Transaction.create({
+    type: payload.type,
+    amount: payload.amount,
+    description: payload.description,
+    transactionDate: payload.transactionDate,
+    idUser: payload.idUser,
+    idAccount: payload.idAccount,
+    idCategory: payload.idCategory,
   });
+  return transaction;
 };
 
-export const getTransactions = async (idUser: number, filters: any = {}) => {
-  const where: any = { idUser };
-
-  if (filters.type) where.type = filters.type;
-  if (filters.category) where.idCategorie = filters.category;
-  if (filters.search) {
-    where.description = { [Op.iLike]: `%${filters.search}%` };
+// Listar transacciones por usuario
+export const getTransactionsByUser = async (idUser: number, type?: string) => {
+  
+  const filters: any = { idUser };
+  if (type) {
+    filters['type'] = type
   }
-
-  const limit = filters.limit ? Number(filters.limit) : 10;
-  const page = filters.page ? Number(filters.page) : 1;
-  const offset = (page - 1) * limit;
-
-  return await Transaction.findAndCountAll({
-    where,
-    limit,
-    offset,
-    order: [["created_at", "DESC"]],
+  
+  return await Transaction.findAll({
+    where: filters,
   });
 };
 
-export const updateTransaction = async (idUser: number, idTransaction: number, payload: any) => {
-  const record = await Transaction.findOne({
-    where: { idTransaction, idUser },
-  });
-
-  if (!record) throw new Error("Transaction not found");
-
-  await record.update(payload);
-  return record;
+// Obtener transacción por ID
+export const getTransactionById = async (idTransaction: number) => {
+  const transaction = await Transaction.findByPk(idTransaction);
+  if (!transaction) throw new Error("Transaction not found");
+  return transaction;
 };
+
+// Actualizar transacción
+export const updateTransaction = async (idTransaction: number, payload: Partial<{ type: string; amount: number; description: string; transactionDate: Date; idAccount: number; idCategory: number; }>) => {
+  const transaction = await Transaction.findByPk(idTransaction);
+  if (!transaction) throw new Error("Transaction not found");
+  await transaction.update(payload);
+  return transaction;
+};
+
+// Eliminar transacción
+export const deleteTransaction = async (idTransaction: number) => {
+  const transaction = await Transaction.findByPk(idTransaction);
+  if (!transaction) throw new Error("Transaction not found");
+  await transaction.destroy();
+  return true;
+};
+

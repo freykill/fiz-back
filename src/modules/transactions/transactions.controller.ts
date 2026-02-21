@@ -1,40 +1,95 @@
 import { Request, Response } from "express";
-import * as TransactionService from "./transactions.service";
+
+import * as UserService from "./transactions.service";
+import {
+  createTransaction,
+  getTransactionsByUser,
+  getTransactionById,
+  updateTransaction,
+  deleteTransaction,
+} from "./transactions.service";
 import { ApiResponse } from "../../utils/apiResponse.helper";
 
-export const createTransaction = async (req: Request, res: Response) => {
+// Crear transacción
+export const createTransactionController = async (
+  req: Request,
+  res: Response,
+) => {
   try {
-    const idUser = (req as any).user.id;
-
-    const data = await TransactionService.createTransaction(idUser, req.body);
-
-    return res.status(201).json(new ApiResponse(true, "Transacción creada", data));
-  } catch (err: any) {
-    return res.status(400).json(new ApiResponse(false, err.message));
+    const transaction = await createTransaction({
+      type: req.body.type,
+      amount: req.body.amount,
+      description: req.body.description,
+      transactionDate: req.body.transactionDate,
+      idUser: (req as any).user.id,
+      idAccount: req.body.idAccount,
+      idCategory: req.body.idCategory,
+    });
+    return res
+      .status(201)
+      .json(new ApiResponse(true, "Transacción creada", transaction));
+  } catch (error: any) {
+    return res.status(400).json(new ApiResponse(false, error.message));
   }
 };
 
-export const getTransactions = async (req: Request, res: Response) => {
+// Listar transacciones por usuario
+export const getTransactionsByUserController = async (
+  req: Request,
+  res: Response,
+) => {
   try {
-    const idUser = (req as any).user.id;
-
-    const data = await TransactionService.getTransactions(idUser, req.query);
-
-    return res.status(200).json(new ApiResponse(true, "OK", data));
-  } catch (err: any) {
-    return res.status(400).json(new ApiResponse(false, err.message));
+    const transactions = await getTransactionsByUser((req as any).user.id, req.query.type as string);
+    return res
+      .status(200)
+      .json(new ApiResponse(true, "Transacciones", transactions));
+  } catch (error: any) {
+    return res.status(400).json(new ApiResponse(false, error.message));
   }
 };
 
-export const updateTransaction = async (req: Request, res: Response) => {
+// Obtener transacción por ID
+export const getTransactionByIdController = async (
+  req: Request,
+  res: Response,
+) => {
   try {
-    const idUser = (req as any).user.id;
-    const idTransaction = Number(req.params.id);
+    const transaction = await getTransactionById(Number(req.params.id));
+    return res
+      .status(200)
+      .json(new ApiResponse(true, "Transacción", transaction));
+  } catch (error: any) {
+    return res.status(404).json(new ApiResponse(false, error.message));
+  }
+};
 
-    const data = await TransactionService.updateTransaction(idUser, idTransaction, req.body);
+// Actualizar transacción
+export const updateTransactionController = async (
+  req: Request,
+  res: Response,
+) => {
+  try {
+    const transaction = await updateTransaction(
+      Number(req.params.id),
+      req.body,
+    );
+    return res
+      .status(200)
+      .json(new ApiResponse(true, "Transacción actualizada", transaction));
+  } catch (error: any) {
+    return res.status(400).json(new ApiResponse(false, error.message));
+  }
+};
 
-    return res.status(200).json(new ApiResponse(true, "Transacción actualizada", data));
-  } catch (err: any) {
-    return res.status(400).json(new ApiResponse(false, err.message));
+// Eliminar transacción
+export const deleteTransactionController = async (
+  req: Request,
+  res: Response,
+) => {
+  try {
+    await deleteTransaction(Number(req.params.id));
+    return res.status(200).json(new ApiResponse(true, "Transacción eliminada"));
+  } catch (error: any) {
+    return res.status(400).json(new ApiResponse(false, error.message));
   }
 };

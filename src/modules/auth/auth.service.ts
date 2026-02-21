@@ -29,6 +29,8 @@ export const register = async ({ name, email, password }: { name: string; email:
 };
 
 export const login = async ({ email, password, userAgent, ipAddress }: LoginPayload) => {
+  console.log("Login attempt for:", email);
+  
   const user = await User.findOne({ where: { email } });
   if (!user) throw new Error("Invalid credentials");
 
@@ -37,6 +39,11 @@ export const login = async ({ email, password, userAgent, ipAddress }: LoginPayl
 
   const accessToken = jwt.sign({ id: user.idUser }, process.env.JWT_SECRET!, { expiresIn: "15m" });
   const refreshToken = jwt.sign({ id: user.idUser }, process.env.JWT_REFRESH_SECRET!, { expiresIn: "7d" });
+  const users = {
+    idUser: user.idUser,
+    name: user.name,
+    email: user.email,
+  };
 
   await Session.create({
     idUser: user.idUser,
@@ -48,13 +55,16 @@ export const login = async ({ email, password, userAgent, ipAddress }: LoginPayl
     revokedAt: null,
   });
 
-  return { accessToken, refreshToken };
+  return { accessToken, refreshToken, users };
 };
 
 export const refreshToken = async (refreshToken: string) => {
+
   const session = await Session.findOne({
     where: { refreshToken: refreshToken, revokedAt: null },
   });
+
+  console.log("Refresh token attempt:", session);
 
   if (!session) throw new Error("Invalid refresh token");
 

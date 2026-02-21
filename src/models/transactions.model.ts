@@ -1,29 +1,27 @@
 import { DataTypes, Model } from "sequelize";
-import type { Optional } from "sequelize";
 import { sequelize } from "../config/database";
 
-// Definición de los atributos en camelCase
 interface TransactionAttributes {
   idTransaction?: number;
-  
-  
-  createdAt: Date;
-  idUser: number;
+  type: string;
   amount: number;
-  type: 'income' | 'expense';
-  description: string;
-  idCategory: number;
+  description?: string;
+  transactionDate: Date;
+  createdAt?: Date;
+  idUser: number;
+  idAccount: number;
+  idCategory?: number;
 }
 
-// idTransaction y createdAt son opcionales al crear
-
-export class Transaction extends Model<TransactionAttributes> {
-  public idTransaction?: number;
+export class Transaction extends Model<TransactionAttributes> implements TransactionAttributes {
+  public idTransaction!: number;
+  public type!: string;
   public amount!: number;
-  public type!: 'income' | 'expense';
   public description!: string;
+  public transactionDate!: Date;
   public createdAt!: Date;
   public idUser!: number;
+  public idAccount!: number;
   public idCategory!: number;
 }
 
@@ -36,17 +34,22 @@ Transaction.init(
       autoIncrement: true,
       allowNull: false,
     },
-    amount: {
-      type: DataTypes.DECIMAL(10, 2),
-      allowNull: true,
-    },
     type: {
-      type: DataTypes.STRING(20),
-      allowNull: true,
+      type: DataTypes.STRING(10),
+      allowNull: false,
+    },
+    amount: {
+      type: DataTypes.DECIMAL(14, 2),
+      allowNull: false,
     },
     description: {
       type: DataTypes.STRING(255),
       allowNull: true,
+    },
+    transactionDate: {
+      type: DataTypes.DATE,
+      field: "transaction_date",
+      allowNull: false,
     },
     createdAt: {
       type: DataTypes.DATE,
@@ -58,10 +61,15 @@ Transaction.init(
       field: "id_user",
       allowNull: false,
     },
+    idAccount: {
+      type: DataTypes.INTEGER,
+      field: "id_account",
+      allowNull: false,
+    },
     idCategory: {
       type: DataTypes.INTEGER,
       field: "id_category",
-      allowNull: false,
+      allowNull: true,
     },
   },
   {
