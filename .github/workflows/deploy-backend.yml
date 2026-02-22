@@ -38,19 +38,9 @@ jobs:
           cd C:\deploy\fiz-backend
           npm ci --omit=dev
 
-      - name: Start/Restart backend (PM2)
+      - name: Restart FizBackend service
         shell: powershell
         run: |
-          cd C:\deploy\fiz-backend
-
-          $env:PM2_HOME = "C:\pm2\home"
-          New-Item -ItemType Directory -Force -Path $env:PM2_HOME | Out-Null
-
-          $pm2 = "C:\npm-global\pm2.cmd"
-          & $pm2 describe fiz-backend 1>$null 2>$null
-          if ($LASTEXITCODE -ne 0) {
-            & $pm2 start dist\server.js --name fiz-backend
-          } else {
-            & $pm2 restart fiz-backend
-          }
-          & $pm2 save --force
+          Restart-Service FizBackend -Force
+          Start-Sleep -Seconds 2
+          Get-Service FizBackend
