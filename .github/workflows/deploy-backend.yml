@@ -56,5 +56,4 @@ jobs:
           } else {
             pm2 restart fiz-backend
           }
-
           pm2 save --force

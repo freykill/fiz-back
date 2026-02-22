@@ -7,8 +7,8 @@ const authRoutes = Router();
 authRoutes.post("/register", register);
 authRoutes.post("/login", login);
 authRoutes.post("/refresh", refreshToken);
-authRoutes.post("/forgot-password", forgotPassword);
-authRoutes.post("/reset-password", resetPassword);
+// authRoutes.post("/forgot-password", forgotPassword);
+// authRoutes.post("/reset-password", resetPassword);
 authRoutes.post("/logout", logout);
 
 export default authRoutes;
