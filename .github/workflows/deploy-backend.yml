@@ -43,17 +43,14 @@ jobs:
         run: |
           cd C:\deploy\fiz-backend
 
-          # Evita que el WARN de pm2 rompa el step
-          $old = $ErrorActionPreference
-          $ErrorActionPreference = "SilentlyContinue"
-          pm2 describe fiz-backend 1>$null 2>$null
-          $exists = ($LASTEXITCODE -eq 0)
-          $ErrorActionPreference = $old
+          $env:PM2_HOME = "C:\pm2\home"
+          New-Item -ItemType Directory -Force -Path $env:PM2_HOME | Out-Null
 
-          if (-not $exists) {
-            # Opción PRO: arrancar directo el JS compilado
-            pm2 start dist\server.js --name fiz-backend
+          $pm2 = "C:\npm-global\pm2.cmd"
+          & $pm2 describe fiz-backend 1>$null 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            & $pm2 start dist\server.js --name fiz-backend
           } else {
-            pm2 restart fiz-backend
+            & $pm2 restart fiz-backend
           }
-          pm2 save --force
+          & $pm2 save --force
