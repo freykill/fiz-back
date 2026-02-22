@@ -20,8 +20,12 @@ jobs:
       - name: Stop old container (if exists)
         shell: powershell
         run: |
-          docker rm -f fiz-backend 2>$null
-          exit 0
+          $id = docker ps -a -q -f "name=^fiz-backend$"
+          if ($id) {
+            docker rm -f fiz-backend
+          } else {
+            "Container fiz-backend does not exist. Skipping."
+          }
 
       - name: Run container
         shell: powershell
