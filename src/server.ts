@@ -5,6 +5,7 @@ const PORT = process.env.PORT || 3000;
 
 (async () => {
   try {
+    
     await sequelize.authenticate();
     console.log("DB conectada correctamente.");
 
