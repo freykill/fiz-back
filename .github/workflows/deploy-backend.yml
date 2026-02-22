@@ -1,4 +1,4 @@
-name: Deploy Fiz Backend (Home Server)
+name: Deploy Fiz Backend (Home Server - Docker)
 
 on:
   push:
@@ -9,55 +9,39 @@ jobs:
     runs-on: [self-hosted, Windows, X64]
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-          cache: "npm"
-
-      - name: Install deps
-        run: npm ci
-
-      - name: Build (tsc)
-        run: npm run build
-
-      - name: Copy build + package files to server folder
+      - name: Build Docker image
         shell: powershell
         run: |
-          $dst = "C:\deploy\fiz-backend"
-          New-Item -ItemType Directory -Force -Path $dst | Out-Null
+          docker build -t fiz-backend:latest .
 
-          Copy-Item -Force package.json $dst
-          Copy-Item -Force package-lock.json $dst
-          Copy-Item -Recurse -Force dist $dst
-
-      - name: Install prod deps in server folder
+      - name: Stop old container (if exists)
         shell: powershell
         run: |
-          cd C:\deploy\fiz-backend
-          npm ci --omit=dev
+          docker rm -f fiz-backend 2>$null
+          exit 0
 
-      - name: Start/Restart backend (PM2)
+      - name: Run container
         shell: powershell
         run: |
-          cd C:\deploy\fiz-backend
+          $envFile = "C:\deploy\fiz-backend\.env"
 
-          $env:PM2_HOME = "C:\pm2\home"
-          New-Item -ItemType Directory -Force -Path $env:PM2_HOME | Out-Null
-
-          $pm2 = "C:\deploy\fiz-backend\node_modules\.bin\pm2.cmd"
-
-          # Asegura que el daemon esté vivo en este contexto
-          & $pm2 ping | Out-Null
-
-          # Start si no existe, restart si ya existe
-          & $pm2 describe fiz-backend 1>$null 2>$null
-          if ($LASTEXITCODE -ne 0) {
-            & $pm2 start dist\server.js --name fiz-backend
-          } else {
-            & $pm2 restart fiz-backend
+          if (!(Test-Path $envFile)) {
+            Write-Error "No existe $envFile en el servidor. Crea ese archivo con tus variables."
+            exit 1
           }
 
-          & $pm2 save --force
-          & $pm2 status
+          docker run -d `
+            --name fiz-backend `
+            --restart unless-stopped `
+            --env-file $envFile `
+            -p 3000:3000 `
+            fiz-backend:latest
+
+      - name: Show status
+        shell: powershell
+        run: |
+          docker ps --filter "name=fiz-backend"
+          docker logs --tail 50 fiz-backend
