@@ -41,12 +41,13 @@ jobs:
       - name: Start/Restart backend (PM2)
         shell: powershell
         run: |
-          pm2 describe fiz-backend > $null
+          cd C:\deploy\fiz-backend
+
+          pm2 describe fiz-backend *> $null
           if ($LASTEXITCODE -ne 0) {
-            cd C:\deploy\fiz-backend
-            pm2 start "npm run start" --name fiz-backend
+            pm2 start npm --name fiz-backend -- run start
           } else {
             pm2 restart fiz-backend
           }
-          pm2 save
-          
+
+          pm2 save --force
