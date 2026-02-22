@@ -7,6 +7,7 @@ export const createCategory = async (payload: {
   color?: string;
   idUser: number;
 }) => {
+  
   const category = await Category.create({
     name: payload.name,
     type: payload.type,

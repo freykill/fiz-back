@@ -1,0 +1,51 @@
+name: Deploy Fiz Backend (Home Server)
+
+on:
+  push:
+    branches: ["main"]
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, Windows, X64]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install deps
+        run: npm ci
+
+      - name: Build (tsc)
+        run: npm run build
+
+      - name: Copy build + package files to server folder
+        shell: powershell
+        run: |
+          $dst = "C:\deploy\fiz-backend"
+          New-Item -ItemType Directory -Force -Path $dst | Out-Null
+
+          Copy-Item -Force package.json $dst
+          Copy-Item -Force package-lock.json $dst
+          Copy-Item -Recurse -Force dist $dst
+
+      - name: Install prod deps in server folder
+        shell: powershell
+        run: |
+          cd C:\deploy\fiz-backend
+          npm ci --omit=dev
+
+      - name: Start/Restart backend (PM2)
+        shell: powershell
+        run: |
+          pm2 describe fiz-backend > $null
+          if ($LASTEXITCODE -ne 0) {
+            cd C:\deploy\fiz-backend
+            pm2 start "npm run start" --name fiz-backend
+          } else {
+            pm2 restart fiz-backend
+          }
+          pm2 save

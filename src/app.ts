@@ -9,6 +9,7 @@ import userRoutes from "./modules/users/users.routes";
 import accountsRoutes from "./modules/accounts/accounts.routes";
 import categoriesRoutes from "./modules/categories/categories.routes";
 import transactionsRoutes from "./modules/transactions/transactions.routes";
+import dashboardRoutes from "./modules/dashboard/dashboard.routes";
 
 dotenv.config();
 
@@ -23,6 +24,7 @@ app.use("/auth", authRoutes);
 app.use("/accounts", accountsRoutes);
 app.use("/categories", categoriesRoutes);
 app.use("/transactions", transactionsRoutes);
+app.use("/dashboard", dashboardRoutes);
 app.use("/users", userRoutes);
 
 // app.use("/users", userRoutes);

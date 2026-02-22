@@ -39,6 +39,7 @@ export const login = async ({ email, password, userAgent, ipAddress }: LoginPayl
 
   const accessToken = jwt.sign({ id: user.idUser }, process.env.JWT_SECRET!, { expiresIn: "15m" });
   const refreshToken = jwt.sign({ id: user.idUser }, process.env.JWT_REFRESH_SECRET!, { expiresIn: "7d" });
+
   const users = {
     idUser: user.idUser,
     name: user.name,
@@ -50,7 +51,7 @@ export const login = async ({ email, password, userAgent, ipAddress }: LoginPayl
     refreshToken: refreshToken,
     userAgent: userAgent || "",
     ipAddress: ipAddress || "",
-    expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+    expiresAt: new Date(Date.now() + 2 * 60 * 1000),
     createdAt: new Date(),
     revokedAt: null,
   });
@@ -64,15 +65,26 @@ export const refreshToken = async (refreshToken: string) => {
     where: { refreshToken: refreshToken, revokedAt: null },
   });
 
-  console.log("Refresh token attempt:", session);
-
   if (!session) throw new Error("Invalid refresh token");
 
-  const decoded: any = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET!);
+  try {
+    const decoded: any = jwt.verify(
+      refreshToken,
+      process.env.JWT_REFRESH_SECRET!,
+    );
+    const accessToken = jwt.sign({ id: decoded.id }, process.env.JWT_SECRET!, {
+      expiresIn: "15m",
+    });
+    return { accessToken };
+  } catch (error) {
+    
+    await Session.update({ revokedAt: new Date() }, { where: { idUser: session.idUser, refreshToken } });
 
-  const accessToken = jwt.sign({ id: decoded.id }, process.env.JWT_SECRET!, { expiresIn: "15m" });
+  
+    throw new Error("Invalid refresh token");
+  }
+  
 
-  return { accessToken };
 };
 
 export const forgotPassword = async (email: string) => {

@@ -1,4 +1,5 @@
 import { Transaction } from "../../models/transactions.model";
+import { Transaction as SequelizeTransaction } from "sequelize";
 
 // Crear transacción
 export const createTransaction = async (payload: {
@@ -9,7 +10,7 @@ export const createTransaction = async (payload: {
   idUser: number;
   idAccount: number;
   idCategory?: number;
-}) => {
+}, t?: SequelizeTransaction) => {
   const transaction = await Transaction.create({
     type: payload.type,
     amount: payload.amount,
@@ -18,7 +19,8 @@ export const createTransaction = async (payload: {
     idUser: payload.idUser,
     idAccount: payload.idAccount,
     idCategory: payload.idCategory,
-  });
+  }, { transaction: t });
+  
   return transaction;
 };
 
@@ -43,18 +45,18 @@ export const getTransactionById = async (idTransaction: number) => {
 };
 
 // Actualizar transacción
-export const updateTransaction = async (idTransaction: number, payload: Partial<{ type: string; amount: number; description: string; transactionDate: Date; idAccount: number; idCategory: number; }>) => {
+export const updateTransaction = async (idTransaction: number, payload: Partial<{ type: string; amount: number; description: string; transactionDate: Date; idAccount: number; idCategory: number; }>, t?: SequelizeTransaction) => {
   const transaction = await Transaction.findByPk(idTransaction);
   if (!transaction) throw new Error("Transaction not found");
-  await transaction.update(payload);
+  await transaction.update(payload, { transaction: t });
   return transaction;
 };
 
 // Eliminar transacción
-export const deleteTransaction = async (idTransaction: number) => {
+export const deleteTransaction = async (idTransaction: number, t?: SequelizeTransaction) => {
   const transaction = await Transaction.findByPk(idTransaction);
   if (!transaction) throw new Error("Transaction not found");
-  await transaction.destroy();
+  await transaction.destroy({ transaction: t });
   return true;
 };
 

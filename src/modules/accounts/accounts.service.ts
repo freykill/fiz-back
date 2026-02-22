@@ -1,4 +1,5 @@
 import { Account } from "../../models/accounts.model";
+import { Transaction as SequelizeTransaction } from "sequelize";
 // Crear cuenta
 export const createAccount = async (payload: {
   name: string;
@@ -32,15 +33,18 @@ export const getAccountById = async (idAccount: number) => {
   return account;
 };
 
+
+
 // Actualizar cuenta
 export const updateAccount = async (
   idAccount: number,
   payload: Partial<{ name: string; type: string; balance: number, updatedAt: Date }>,
+  t?: SequelizeTransaction,
 ) => {
   const account = await Account.findByPk(idAccount);
   if (!account) throw new Error("Account not found");
   payload.updatedAt = new Date();
-  await account.update(payload);
+  await account.update(payload, { transaction: t });
   return account;
 };
 
