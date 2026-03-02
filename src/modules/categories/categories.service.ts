@@ -1,4 +1,5 @@
 import { Category } from "../../models/categories.model";
+import { Transaction } from "../../models/transactions.model";
 
 // Crear categoría
 export const createCategory = async (payload: {
@@ -51,6 +52,7 @@ export const updateCategory = async (idCategory: number, payload: Partial<{ name
 export const deleteCategory = async (idCategory: number) => {
   const category = await Category.findByPk(idCategory);
   if (!category) throw new Error("Category not found");
+  await Transaction.update({ idCategory: null }, { where: { idCategory } });
   await category.destroy();
   return true;
 };

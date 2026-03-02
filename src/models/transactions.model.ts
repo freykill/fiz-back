@@ -10,7 +10,7 @@ interface TransactionAttributes {
   createdAt?: Date;
   idUser: number;
   idAccount: number;
-  idCategory?: number;
+  idCategory?: number | null;
 }
 
 export class Transaction extends Model<TransactionAttributes> implements TransactionAttributes {
@@ -22,7 +22,7 @@ export class Transaction extends Model<TransactionAttributes> implements Transac
   public createdAt!: Date;
   public idUser!: number;
   public idAccount!: number;
-  public idCategory!: number;
+  public idCategory!: number | null;
 }
 
 Transaction.init(
