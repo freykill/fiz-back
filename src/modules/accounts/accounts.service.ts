@@ -1,5 +1,6 @@
 import { Account } from "../../models/accounts.model";
 import { Transaction as SequelizeTransaction } from "sequelize";
+import { Transaction } from "../../models/transactions.model";
 // Crear cuenta
 export const createAccount = async (payload: {
   name: string;
@@ -52,6 +53,7 @@ export const updateAccount = async (
 export const deleteAccount = async (idAccount: number) => {
   const account = await Account.findByPk(idAccount);
   if (!account) throw new Error("Account not found");
+  await Transaction.destroy({ where: { idAccount } });
   await account.destroy();
   return true;
 };
