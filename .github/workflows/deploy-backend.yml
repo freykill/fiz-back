@@ -6,46 +6,41 @@ on:
 
 jobs:
   deploy:
-    runs-on: [self-hosted, Windows, X64]
+    runs-on: [self-hosted, Linux, X64]
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Build Docker image
-        shell: powershell
         run: |
           docker build -t fiz-backend:latest .
 
       - name: Stop old container (if exists)
-        shell: powershell
         run: |
-          $id = docker ps -a -q -f "name=^fiz-backend$"
-          if ($id) {
+          if docker ps -a --format '{{.Names}}' | grep -q '^fiz-backend$'; then
             docker rm -f fiz-backend
-          } else {
-            "Container fiz-backend does not exist. Skipping."
-          }
+          else
+            echo "Container fiz-backend does not exist. Skipping."
+          fi
 
       - name: Run container
-        shell: powershell
         run: |
-          $envFile = "C:\deploy\fiz-backend\.env"
+          ENV_FILE="/home/frey/deploy/fiz-backend/.env"
 
-          if (!(Test-Path $envFile)) {
-            Write-Error "No existe $envFile en el servidor. Crea ese archivo con tus variables."
+          if [ ! -f "$ENV_FILE" ]; then
+            echo "No existe $ENV_FILE en el servidor. Crea ese archivo con tus variables."
             exit 1
-          }
+          fi
 
-          docker run -d `
-            --name fiz-backend `
-            --restart unless-stopped `
-            --env-file $envFile `
-            -p 3000:3000 `
+          docker run -d \
+            --name fiz-backend \
+            --restart unless-stopped \
+            --env-file "$ENV_FILE" \
+            -p 3000:3000 \
             fiz-backend:latest
 
       - name: Show status
-        shell: powershell
         run: |
           docker ps --filter "name=fiz-backend"
           docker logs --tail 50 fiz-backend
