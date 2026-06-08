@@ -1,6 +1,7 @@
 import { Account } from "../../models/accounts.model";
 import { Op, Transaction as SequelizeTransaction } from "sequelize";
 import { Transaction } from "../../models/transactions.model";
+import { sequelize } from "../../config/database";
 import type { PaginationOptions, SortOrder } from "../../utils/query.helper";
 
 const accountEditableFields = ["name", "type", "balance"] as const;
@@ -98,8 +99,10 @@ export const updateAccount = async (
 
 // Eliminar cuenta
 export const deleteAccount = async (idAccount: number, idUser: number) => {
-  const account = await getAccountById(idAccount, idUser);
-  await Transaction.destroy({ where: { idAccount, idUser } });
-  await account.destroy();
-  return true;
+  return await sequelize.transaction(async (t) => {
+    const account = await getAccountById(idAccount, idUser, t);
+    await Transaction.destroy({ where: { idAccount, idUser }, transaction: t });
+    await account.destroy({ transaction: t });
+    return true;
+  });
 };

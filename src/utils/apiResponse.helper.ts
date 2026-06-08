@@ -6,7 +6,7 @@ export class ApiResponse<T> {
   constructor(success: boolean, message: string, data?: T) {
     this.success = success;
     this.message = message;
-    if (data) {
+    if (data !== undefined) {
       this.data = data;
     }
   }

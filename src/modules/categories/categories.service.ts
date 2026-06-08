@@ -1,6 +1,7 @@
 import { Category } from "../../models/categories.model";
 import { Transaction } from "../../models/transactions.model";
-import { Op } from "sequelize";
+import { Op, Transaction as SequelizeTransaction } from "sequelize";
+import { sequelize } from "../../config/database";
 import type { PaginationOptions, SortOrder } from "../../utils/query.helper";
 
 const categoryEditableFields = ["name", "type", "color"] as const;
@@ -66,9 +67,14 @@ export const getCategoriesByUser = async (
 };
 
 // Obtener categoría por ID
-export const getCategoryById = async (idCategory: number, idUser?: number) => {
+export const getCategoryById = async (
+  idCategory: number,
+  idUser?: number,
+  t?: SequelizeTransaction,
+) => {
   const category = await Category.findOne({
     where: idUser ? { idCategory, idUser } : { idCategory },
+    transaction: t,
   });
   if (!category) throw new Error("Category not found");
   return category;
@@ -88,9 +94,14 @@ export const updateCategory = async (
 
 // Eliminar categoría
 export const deleteCategory = async (idCategory: number, idUser: number) => {
-  const category = await getCategoryById(idCategory, idUser);
-  await Transaction.update({ idCategory: null }, { where: { idCategory, idUser } });
-  await category.destroy();
-  return true;
+  return await sequelize.transaction(async (t) => {
+    const category = await getCategoryById(idCategory, idUser, t);
+    await Transaction.update(
+      { idCategory: null },
+      { where: { idCategory, idUser }, transaction: t },
+    );
+    await category.destroy({ transaction: t });
+    return true;
+  });
 };
 

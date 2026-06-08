@@ -8,7 +8,9 @@ export const authMiddleware = (req: Request, res: Response, next: NextFunction) 
     return res.status(401).json(new ApiResponse(false, "No token provided"));
   }
   const token = authHeader.split(" ")[1];
-  if (!token) throw new Error("No token provided");
+  if (!token) {
+    return res.status(401).json(new ApiResponse(false, "No token provided"));
+  }
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET!);
     (req as any).user = decoded;
