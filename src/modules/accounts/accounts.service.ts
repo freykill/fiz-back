@@ -1,6 +1,24 @@
 import { Account } from "../../models/accounts.model";
-import { Transaction as SequelizeTransaction } from "sequelize";
+import { Op, Transaction as SequelizeTransaction } from "sequelize";
 import { Transaction } from "../../models/transactions.model";
+import type { PaginationOptions, SortOrder } from "../../utils/query.helper";
+
+const accountEditableFields = ["name", "type", "balance"] as const;
+
+const pickAccountPayload = (
+  payload: Partial<{ name: string; type: string; balance: number }>,
+) => {
+  const cleanPayload: Partial<{ name: string; type: string; balance: number; updatedAt: Date }> = {};
+
+  for (const field of accountEditableFields) {
+    if (payload[field] !== undefined) {
+      (cleanPayload as any)[field] = payload[field];
+    }
+  }
+
+  return cleanPayload;
+};
+
 // Crear cuenta
 export const createAccount = async (payload: {
   name: string;
@@ -21,15 +39,43 @@ export const createAccount = async (payload: {
 };
 
 // Listar cuentas por usuario
-export const  getAccountsByUser = async (idUser: number) => {
-  return await Account.findAll({
-    where: { idUser },
+export const getAccountsByUser = async (
+  idUser: number,
+  options: {
+    type?: string;
+    search?: string;
+    pagination: PaginationOptions;
+    sort: [string, SortOrder];
+  },
+) => {
+  const whereClause: any = { idUser };
+
+  if (options.type) {
+    whereClause.type = options.type;
+  }
+
+  if (options.search) {
+    whereClause.name = { [Op.iLike]: `%${options.search}%` };
+  }
+
+  return await Account.findAndCountAll({
+    where: whereClause,
+    order: [options.sort],
+    limit: options.pagination.limit,
+    offset: options.pagination.offset,
   });
 };
 
 // Obtener cuenta por ID
-export const getAccountById = async (idAccount: number) => {
-  const account = await Account.findByPk(idAccount);
+export const getAccountById = async (
+  idAccount: number,
+  idUser?: number,
+  t?: SequelizeTransaction,
+) => {
+  const account = await Account.findOne({
+    where: idUser ? { idAccount, idUser } : { idAccount },
+    transaction: t,
+  });
   if (!account) throw new Error("Account not found");
   return account;
 };
@@ -39,21 +85,21 @@ export const getAccountById = async (idAccount: number) => {
 // Actualizar cuenta
 export const updateAccount = async (
   idAccount: number,
-  payload: Partial<{ name: string; type: string; balance: number, updatedAt: Date }>,
+  payload: Partial<{ name: string; type: string; balance: number }>,
   t?: SequelizeTransaction,
+  idUser?: number,
 ) => {
-  const account = await Account.findByPk(idAccount);
-  if (!account) throw new Error("Account not found");
-  payload.updatedAt = new Date();
-  await account.update(payload, { transaction: t });
+  const account = await getAccountById(idAccount, idUser, t);
+  const cleanPayload = pickAccountPayload(payload);
+  cleanPayload.updatedAt = new Date();
+  await account.update(cleanPayload, { transaction: t });
   return account;
 };
 
 // Eliminar cuenta
-export const deleteAccount = async (idAccount: number) => {
-  const account = await Account.findByPk(idAccount);
-  if (!account) throw new Error("Account not found");
-  await Transaction.destroy({ where: { idAccount } });
+export const deleteAccount = async (idAccount: number, idUser: number) => {
+  const account = await getAccountById(idAccount, idUser);
+  await Transaction.destroy({ where: { idAccount, idUser } });
   await account.destroy();
   return true;
 };

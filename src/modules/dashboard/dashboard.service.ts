@@ -1,4 +1,4 @@
-import { Op, fn, col } from "sequelize";
+import { Op, fn, col, literal } from "sequelize";
 import { Transaction } from "../../models/transactions.model";
 import { Account } from "../../models/accounts.model";
 import { Category } from "../../models/categories.model";
@@ -85,7 +85,7 @@ export const getExpensesByCategory = async (
   // Obtener info de las categorías en una sola consulta
   const categoryIds = rows.map((r) => r.idCategory).filter(Boolean);
   const categories: any[] = await Category.findAll({
-    where: { idCategory: categoryIds },
+    where: { idCategory: categoryIds, idUser },
     raw: true,
   });
 
@@ -118,7 +118,7 @@ export const getIncomeByCategory = async (
     attributes: ["idCategory", [fn("SUM", col("amount")), "total"]],
     where: {
       idUser,
-      type: "income",
+      type: "INCOME",
       transactionDate: { [Op.between]: [startDate, endDate] },
     },
     group: ["idCategory"],
@@ -129,7 +129,7 @@ export const getIncomeByCategory = async (
 
   const categoryIds = rows.map((r) => r.idCategory).filter(Boolean);
   const categories: any[] = await Category.findAll({
-    where: { idCategory: categoryIds },
+    where: { idCategory: categoryIds, idUser },
     raw: true,
   });
 
@@ -164,7 +164,7 @@ export const getRecentTransactions = async (idUser: number, limit: number = 5) =
 
   const categoryIds = [...new Set(transactions.map((t) => t.idCategory).filter(Boolean))];
   const categories: any[] = categoryIds.length
-    ? await Category.findAll({ where: { idCategory: categoryIds }, raw: true })
+    ? await Category.findAll({ where: { idCategory: categoryIds, idUser }, raw: true })
     : [];
 
   const categoryMap: Record<number, any> = categories.reduce((map, cat) => {
@@ -194,9 +194,11 @@ export const getMonthlyEvolution = async (
   startDate: Date,
   endDate: Date
 ) => {
+  const monthExpression = fn("TO_CHAR", col("transaction_date"), literal("'YYYY-MM'"));
+
   const rows: any[] = await Transaction.findAll({
     attributes: [
-      [fn("DATE_FORMAT", col("transaction_date"), "%Y-%m"), "month"],
+      [monthExpression, "month"],
       "type",
       [fn("SUM", col("amount")), "total"],
     ],
@@ -204,8 +206,8 @@ export const getMonthlyEvolution = async (
       idUser,
       transactionDate: { [Op.between]: [startDate, endDate] },
     },
-    group: ["month", "type"],
-    order: [[fn("DATE_FORMAT", col("transaction_date"), "%Y-%m"), "ASC"]],
+    group: [monthExpression, "type"],
+    order: [[monthExpression, "ASC"]],
     raw: true,
   });
 
@@ -217,7 +219,13 @@ export const getMonthlyEvolution = async (
       monthMap[row.month] = { month: row.month, income: 0, expense: 0 };
     }
 
-    monthMap[row.month]![row.type as "income" | "expense"] = Number(row.total);
+    if (row.type === "INCOME") {
+      monthMap[row.month]!.income = Number(row.total);
+    }
+
+    if (row.type === "EXPENSE") {
+      monthMap[row.month]!.expense = Number(row.total);
+    }
   }
 
   return Object.values(monthMap).sort((a, b) => a.month.localeCompare(b.month));

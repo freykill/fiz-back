@@ -15,7 +15,19 @@ export const updateMe = async (idUser: number, payload: any) => {
   const user = await User.findOne({ where: { idUser } });
   if (!user) throw new Error("User not found");
 
-  await user.update(payload);
+  const cleanPayload: Partial<{ name: string; email: string; updatedAt: Date }> = {};
+
+  if (payload.name !== undefined) {
+    cleanPayload.name = payload.name;
+  }
+
+  if (payload.email !== undefined) {
+    cleanPayload.email = payload.email;
+  }
+
+  cleanPayload.updatedAt = new Date();
+
+  await user.update(cleanPayload);
 
   return {
     idUser: user.idUser,

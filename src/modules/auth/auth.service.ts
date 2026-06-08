@@ -1,6 +1,7 @@
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import crypto from "crypto";
+import { Op } from "sequelize";
 import { User } from "../../models/user.model";
 import { Session } from "../../models/sessions.model";
 import { ResetPassword } from "../../models/resetPassword.model";
@@ -29,8 +30,6 @@ export const register = async ({ name, email, password }: { name: string; email:
 };
 
 export const login = async ({ email, password, userAgent, ipAddress }: LoginPayload) => {
-  console.log("Login attempt for:", email);
-  
   const user = await User.findOne({ where: { email } });
   if (!user) throw new Error("Invalid credentials");
 
@@ -51,7 +50,7 @@ export const login = async ({ email, password, userAgent, ipAddress }: LoginPayl
     refreshToken: refreshToken,
     userAgent: userAgent || "",
     ipAddress: ipAddress || "",
-    expiresAt: new Date(Date.now() + 2 * 60 * 1000),
+    expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
     createdAt: new Date(),
     revokedAt: null,
   });
@@ -62,7 +61,11 @@ export const login = async ({ email, password, userAgent, ipAddress }: LoginPayl
 export const refreshToken = async (refreshToken: string) => {
 
   const session = await Session.findOne({
-    where: { refreshToken: refreshToken, revokedAt: null },
+    where: {
+      refreshToken,
+      revokedAt: null,
+      expiresAt: { [Op.gt]: new Date() },
+    },
   });
 
   if (!session) throw new Error("Invalid refresh token");
