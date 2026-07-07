@@ -10,6 +10,7 @@ interface TransactionAttributes {
   createdAt?: Date;
   idUser: number;
   idAccount: number;
+  idAccountTo?: number | null;
   idCategory?: number | null;
 }
 
@@ -22,6 +23,7 @@ export class Transaction extends Model<TransactionAttributes> implements Transac
   public createdAt!: Date;
   public idUser!: number;
   public idAccount!: number;
+  public idAccountTo!: number | null;
   public idCategory!: number | null;
 }
 
@@ -65,6 +67,11 @@ Transaction.init(
       type: DataTypes.INTEGER,
       field: "id_account",
       allowNull: false,
+    },
+    idAccountTo: {
+      type: DataTypes.INTEGER,
+      field: "id_account_to", // cuenta destino, solo para type = TRANSFER
+      allowNull: true,
     },
     idCategory: {
       type: DataTypes.INTEGER,

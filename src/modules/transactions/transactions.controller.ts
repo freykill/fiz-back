@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import type { Transaction as SequelizeTransaction } from "sequelize";
 
 import {
   createTransaction,
@@ -10,7 +11,7 @@ import {
 
 import {
   getAccountById,
-  updateAccount,
+  adjustBalance,
 } from "../accounts/accounts.service";
 
 import { getCategoryById } from "../categories/categories.service";
@@ -18,7 +19,7 @@ import { ApiResponse } from "../../utils/apiResponse.helper";
 import { sequelize } from "../../config/database";
 import { paginatedResponse, parsePagination, parseSort } from "../../utils/query.helper";
 
-const allowedTransactionTypes = ["INCOME", "EXPENSE"] as const;
+const allowedTransactionTypes = ["INCOME", "EXPENSE", "TRANSFER"] as const;
 type TransactionType = (typeof allowedTransactionTypes)[number];
 
 const getUserId = (req: Request) => (req as any).user.id as number;
@@ -42,7 +43,7 @@ const parseAmount = (value: unknown, fieldName = "amount") => {
 const parseTransactionType = (value: unknown): TransactionType => {
   const type = String(value || "").toUpperCase();
   if (!allowedTransactionTypes.includes(type as TransactionType)) {
-    throw new Error("type must be INCOME or EXPENSE");
+    throw new Error("type must be INCOME, EXPENSE or TRANSFER");
   }
   return type as TransactionType;
 };
@@ -76,10 +77,6 @@ const parseOptionalDate = (value: unknown, fieldName: string) => {
   return date;
 };
 
-const toBalanceDelta = (type: string, amount: number) => {
-  return type === "INCOME" ? amount : -amount;
-};
-
 const validateCategoryOwnership = async (
   idCategory: unknown,
   idUser: number,
@@ -93,6 +90,59 @@ const validateCategoryOwnership = async (
   return parsedIdCategory;
 };
 
+// ─── Efectos sobre balances ──────────────────────────────────────────
+// Cada transacción se traduce en uno o dos ajustes de balance:
+//   INCOME   → +amount en la cuenta
+//   EXPENSE  → -amount en la cuenta
+//   TRANSFER → -amount en origen, +amount en destino
+// Crear aplica los efectos, borrar los revierte y editar revierte los
+// viejos y aplica los nuevos.
+type TransactionEffectSource = {
+  type: string;
+  amount: number;
+  idAccount: number;
+  idAccountTo?: number | null;
+};
+
+const getBalanceEffects = (tx: TransactionEffectSource) => {
+  if (tx.type === "TRANSFER") {
+    return [
+      { idAccount: tx.idAccount, delta: -tx.amount },
+      { idAccount: tx.idAccountTo!, delta: tx.amount },
+    ];
+  }
+  const delta = tx.type === "INCOME" ? tx.amount : -tx.amount;
+  return [{ idAccount: tx.idAccount, delta }];
+};
+
+const applyBalanceEffects = async (
+  tx: TransactionEffectSource,
+  sign: 1 | -1,
+  t: SequelizeTransaction,
+) => {
+  for (const effect of getBalanceEffects(tx)) {
+    await adjustBalance(effect.idAccount, sign * effect.delta, t);
+  }
+};
+
+// Valida y resuelve la cuenta destino de una transferencia
+const resolveAccountTo = async (
+  type: TransactionType,
+  rawIdAccountTo: unknown,
+  idAccount: number,
+  idUser: number,
+  t: SequelizeTransaction,
+) => {
+  if (type !== "TRANSFER") return null;
+
+  const idAccountTo = parseId(rawIdAccountTo, "idAccountTo");
+  if (idAccountTo === idAccount) {
+    throw new Error("idAccountTo must be a different account");
+  }
+  await getAccountById(idAccountTo, idUser, t);
+  return idAccountTo;
+};
+
 export const createTransactionController = async (
   req: Request,
   res: Response,
@@ -104,10 +154,15 @@ export const createTransactionController = async (
     const type = parseTransactionType(req.body.type);
     const amount = parseAmount(req.body.amount);
     const idAccount = parseId(req.body.idAccount, "idAccount");
-    const idCategory = await validateCategoryOwnership(req.body.idCategory, idUser);
     const transactionDate = parseTransactionDate(req.body.transactionDate);
 
-    const account = await getAccountById(idAccount, idUser, t);
+    await getAccountById(idAccount, idUser, t);
+    const idAccountTo = await resolveAccountTo(type, req.body.idAccountTo, idAccount, idUser, t);
+
+    // Las transferencias no llevan categoría (no son ingreso ni gasto)
+    const idCategory = type === "TRANSFER"
+      ? null
+      : await validateCategoryOwnership(req.body.idCategory, idUser);
 
     const transaction = await createTransaction({
       type,
@@ -116,11 +171,11 @@ export const createTransactionController = async (
       transactionDate,
       idUser,
       idAccount,
+      idAccountTo,
       idCategory,
     }, t);
 
-    const newBalance = Number(account.balance) + toBalanceDelta(type, amount);
-    await updateAccount(account.idAccount, { balance: newBalance }, t);
+    await applyBalanceEffects({ type, amount, idAccount, idAccountTo }, 1, t);
 
     await t.commit();
     return res.status(201).json(new ApiResponse(true, "Transaccion creada", transaction));
@@ -189,25 +244,40 @@ export const updateTransactionController = async (
 
     const nextType = req.body.type !== undefined
       ? parseTransactionType(req.body.type)
-      : oldData.type;
+      : (oldData.type as TransactionType);
     const nextAmount = req.body.amount !== undefined
       ? parseAmount(req.body.amount)
       : Number(oldData.amount);
     const nextIdAccount = req.body.idAccount !== undefined
       ? parseId(req.body.idAccount, "idAccount")
       : oldData.idAccount;
-    const nextIdCategory = req.body.idCategory !== undefined
-      ? await validateCategoryOwnership(req.body.idCategory, idUser)
-      : oldData.idCategory;
     const nextTransactionDate = req.body.transactionDate !== undefined
       ? parseTransactionDate(req.body.transactionDate)
       : oldData.transactionDate;
 
-    const oldAccount = await getAccountById(oldData.idAccount, idUser, t);
-    const nextAccount = await getAccountById(nextIdAccount, idUser, t);
+    await getAccountById(nextIdAccount, idUser, t);
 
-    const oldDelta = toBalanceDelta(oldData.type, Number(oldData.amount));
-    const nextDelta = toBalanceDelta(nextType, nextAmount);
+    const nextIdAccountTo = await resolveAccountTo(
+      nextType,
+      req.body.idAccountTo !== undefined ? req.body.idAccountTo : oldData.idAccountTo,
+      nextIdAccount,
+      idUser,
+      t,
+    );
+
+    const nextIdCategory = nextType === "TRANSFER"
+      ? null
+      : (req.body.idCategory !== undefined
+        ? await validateCategoryOwnership(req.body.idCategory, idUser)
+        : oldData.idCategory);
+
+    // Revertir el efecto viejo y aplicar el nuevo
+    await applyBalanceEffects({
+      type: oldData.type,
+      amount: Number(oldData.amount),
+      idAccount: oldData.idAccount,
+      idAccountTo: oldData.idAccountTo,
+    }, -1, t);
 
     const transaction = await updateTransaction(
       idTransaction,
@@ -217,21 +287,19 @@ export const updateTransactionController = async (
         description: req.body.description,
         transactionDate: nextTransactionDate,
         idAccount: nextIdAccount,
+        idAccountTo: nextIdAccountTo,
         idCategory: nextIdCategory,
       },
       t,
       idUser,
     );
 
-    if (oldAccount.idAccount === nextAccount.idAccount) {
-      const newBalance = Number(oldAccount.balance) - oldDelta + nextDelta;
-      await updateAccount(oldAccount.idAccount, { balance: newBalance }, t);
-    } else {
-      const oldAccountBalance = Number(oldAccount.balance) - oldDelta;
-      const nextAccountBalance = Number(nextAccount.balance) + nextDelta;
-      await updateAccount(oldAccount.idAccount, { balance: oldAccountBalance }, t);
-      await updateAccount(nextAccount.idAccount, { balance: nextAccountBalance }, t);
-    }
+    await applyBalanceEffects({
+      type: nextType,
+      amount: nextAmount,
+      idAccount: nextIdAccount,
+      idAccountTo: nextIdAccountTo,
+    }, 1, t);
 
     await t.commit();
     return res.status(200).json(new ApiResponse(true, "Transaccion actualizada", transaction));
@@ -251,12 +319,15 @@ export const deleteTransactionController = async (
     const idUser = getUserId(req);
     const idTransaction = parseId(req.params.id, "idTransaction");
     const oldData = await getTransactionById(idTransaction, idUser, t);
-    const account = await getAccountById(oldData.idAccount, idUser, t);
+    await getAccountById(oldData.idAccount, idUser, t);
 
-    const oldDelta = toBalanceDelta(oldData.type, Number(oldData.amount));
-    const newBalance = Number(account.balance) - oldDelta;
+    await applyBalanceEffects({
+      type: oldData.type,
+      amount: Number(oldData.amount),
+      idAccount: oldData.idAccount,
+      idAccountTo: oldData.idAccountTo,
+    }, -1, t);
 
-    await updateAccount(account.idAccount, { balance: newBalance }, t);
     await deleteTransaction(idTransaction, t, idUser);
 
     await t.commit();

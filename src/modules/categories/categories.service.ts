@@ -2,6 +2,7 @@ import { Category } from "../../models/categories.model";
 import { Transaction } from "../../models/transactions.model";
 import { Op, Transaction as SequelizeTransaction } from "sequelize";
 import { sequelize } from "../../config/database";
+import { validateCategoryType } from "../../utils/validation";
 import type { PaginationOptions, SortOrder } from "../../utils/query.helper";
 
 const categoryEditableFields = ["name", "type", "color"] as const;
@@ -30,10 +31,10 @@ export const createCategory = async (payload: {
   
   const category = await Category.create({
     name: payload.name,
-    type: payload.type,
+    type: validateCategoryType(payload.type),
     color: payload.color,
     idUser: payload.idUser,
-    createdAt:new Date(),
+    createdAt: new Date(),
   });
   return category;
 };
@@ -88,7 +89,11 @@ export const updateCategory = async (
   payload: Partial<{ name: string; type: string; color: string; }>,
 ) => {
   const category = await getCategoryById(idCategory, idUser);
-  await category.update(pickCategoryPayload(payload));
+  const cleanPayload = pickCategoryPayload(payload);
+  if (cleanPayload.type !== undefined) {
+    cleanPayload.type = validateCategoryType(cleanPayload.type);
+  }
+  await category.update(cleanPayload);
   return category;
 };
 

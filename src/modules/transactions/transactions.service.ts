@@ -8,6 +8,7 @@ const transactionEditableFields = [
   "description",
   "transactionDate",
   "idAccount",
+  "idAccountTo",
   "idCategory",
 ] as const;
 
@@ -18,6 +19,7 @@ const pickTransactionPayload = (
     description: string;
     transactionDate: Date;
     idAccount: number;
+    idAccountTo: number | null;
     idCategory: number | null;
   }>,
 ) => {
@@ -27,6 +29,7 @@ const pickTransactionPayload = (
     description: string;
     transactionDate: Date;
     idAccount: number;
+    idAccountTo: number | null;
     idCategory: number | null;
   }> = {};
 
@@ -47,6 +50,7 @@ export const createTransaction = async (payload: {
   transactionDate: Date;
   idUser: number;
   idAccount: number;
+  idAccountTo?: number | null;
   idCategory?: number | null;
 }, t?: SequelizeTransaction) => {
   const transaction = await Transaction.create({
@@ -56,9 +60,11 @@ export const createTransaction = async (payload: {
     transactionDate: payload.transactionDate,
     idUser: payload.idUser,
     idAccount: payload.idAccount,
+    idAccountTo: payload.idAccountTo,
     idCategory: payload.idCategory,
+    createdAt: new Date(),
   }, { transaction: t });
-  
+
   return transaction;
 };
 
@@ -83,7 +89,11 @@ export const getTransactionsByUser = async (
   }
 
   if (options.idAccount) {
-    filters.idAccount = options.idAccount;
+    // Incluye también las transferencias recibidas por esa cuenta
+    filters[Op.or] = [
+      { idAccount: options.idAccount },
+      { idAccountTo: options.idAccount },
+    ];
   }
 
   if (options.idCategory !== undefined) {
@@ -137,6 +147,7 @@ export const updateTransaction = async (
     description: string;
     transactionDate: Date;
     idAccount: number;
+    idAccountTo: number | null;
     idCategory: number | null;
   }>,
   t?: SequelizeTransaction,

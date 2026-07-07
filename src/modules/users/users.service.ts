@@ -1,4 +1,6 @@
+import { Op } from "sequelize";
 import { User } from "../../models/user.model";
+import { normalizeEmail, validateEmail, validateName } from "../../utils/validation";
 
 export const getMe = async (idUser: number) => {
   const user = await User.findOne({
@@ -18,11 +20,16 @@ export const updateMe = async (idUser: number, payload: any) => {
   const cleanPayload: Partial<{ name: string; email: string; updatedAt: Date }> = {};
 
   if (payload.name !== undefined) {
-    cleanPayload.name = payload.name;
+    cleanPayload.name = validateName(payload.name);
   }
 
   if (payload.email !== undefined) {
-    cleanPayload.email = payload.email;
+    const email = validateEmail(normalizeEmail(payload.email));
+    const exists = await User.findOne({
+      where: { email, idUser: { [Op.ne]: idUser } },
+    });
+    if (exists) throw new Error("Email already exists");
+    cleanPayload.email = email;
   }
 
   cleanPayload.updatedAt = new Date();

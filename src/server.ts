@@ -17,5 +17,7 @@ const PORT = process.env.PORT || 3000;
     });
   } catch (error) {
     console.error("Error al iniciar el servidor:", error);
+    // Salir con error para que Docker (--restart) reinicie el contenedor
+    process.exit(1);
   }
 })();

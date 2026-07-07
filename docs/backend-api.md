@@ -707,3 +707,88 @@ JWT_REFRESH_SECRET=stsyafsdkiw_refresh
 - Agregar tests de balance para crear, editar, mover y borrar transacciones.
 - Decidir si se permite borrar cuentas con movimientos o si debe bloquearse.
 - Agregar validacion formal con una libreria tipo Zod/Joi si el proyecto crece.
+
+---
+
+## Actualizacion Julio 2026
+
+Cambios nuevos del backend. Lo anterior del documento sigue vigente salvo lo indicado aca.
+
+### Cambios que afectan al frontend (breaking)
+
+1. **`POST /auth/refresh` ahora rota el refresh token.** La respuesta incluye `refreshToken` nuevo ademas de `accessToken`. El cliente DEBE guardar el nuevo y descartar el viejo (el anterior queda invalido).
+
+```json
+{
+  "success": true,
+  "message": "Token refreshed",
+  "data": { "accessToken": "...", "refreshToken": "..." }
+}
+```
+
+2. **Validaciones nuevas en auth**: password de 8 a 72 caracteres, email con formato valido (se normaliza a minusculas), nombre requerido (max 50). `PUT /users/me` valida que el email nuevo no este en uso.
+
+3. **Rate limiting**: `/auth/login` y `/auth/register` permiten 20 intentos por IP cada 15 minutos (HTTP 429 al excederse).
+
+### Multi-moneda
+
+`Account` tiene campo `currency` (codigo ISO de 3 letras, default `"USD"`). Se acepta en `POST /accounts` y `PUT /accounts/:id`.
+
+`GET /dashboard/summary` ahora incluye `totalBalanceByCurrency`:
+
+```json
+{
+  "totalBalance": 1849.5,
+  "totalBalanceByCurrency": { "USD": 1349.5, "EUR": 500 }
+}
+```
+
+`totalBalance` suma todas las cuentas sin importar moneda (usar `totalBalanceByCurrency` si hay mas de una).
+
+### Transferencias entre cuentas
+
+`POST /transactions` acepta `type: "TRANSFER"` con `idAccountTo` (cuenta destino, obligatoria y distinta de `idAccount`). Resta de la cuenta origen y suma a la destino. Las transferencias no llevan categoria y NO cuentan como ingreso ni gasto en el dashboard.
+
+```json
+{
+  "type": "TRANSFER",
+  "amount": 100,
+  "idAccount": 1,
+  "idAccountTo": 2,
+  "transactionDate": "2026-07-03",
+  "description": "Retiro cajero"
+}
+```
+
+El filtro `GET /transactions?idAccount=X` incluye tambien las transferencias recibidas por esa cuenta.
+
+### Presupuestos: `/budgets`
+
+Presupuesto mensual por categoria (un presupuesto por categoria y mes).
+
+- `POST /budgets` — body: `{ "amount": 400, "month": "2026-07", "idCategory": 3 }`
+- `GET /budgets?month=2026-07` — por defecto el mes actual. Devuelve cada presupuesto con el gasto real:
+
+```json
+[
+  {
+    "idBudget": 1,
+    "month": "2026-07",
+    "amount": 400,
+    "spent": 150.5,
+    "remaining": 249.5,
+    "percentage": 38,
+    "category": { "idCategory": 3, "name": "Comida", "color": "#ff9800" }
+  }
+]
+```
+
+- `GET /budgets/:id`, `PUT /budgets/:id` (solo `amount`), `DELETE /budgets/:id`.
+
+### Otros
+
+- **Categorias por defecto**: al registrarse, el usuario recibe 10 categorias iniciales (2 de ingreso, 8 de gasto) con colores.
+- **`GET /health`**: healthcheck publico, responde `{ "ok": true }`.
+- **`CORS_ORIGIN`** (env, opcional): lista de origenes permitidos separados por comas. Vacio = abierto (solo desarrollo).
+- **Category `type`** ahora se valida: solo `INCOME` o `EXPENSE`.
+- El esquema completo de la base esta en `docs/schema.sql` (fuente de verdad, incluye FKs, CHECKs e indices).

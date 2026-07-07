@@ -6,6 +6,7 @@ interface AccountAttributes {
   name: string;
   type: string;
   balance: number;
+  currency?: string;
   createdAt?: Date;
   updatedAt?: Date;
   idUser: number;
@@ -16,6 +17,7 @@ export class Account extends Model<AccountAttributes> implements AccountAttribut
   public name!: string;
   public type!: string;
   public balance!: number;
+  public currency!: string;
   public createdAt!: Date;
   public updatedAt!: Date;
   public idUser!: number;
@@ -42,6 +44,11 @@ Account.init(
       type: DataTypes.DECIMAL(14, 2),
       allowNull: false,
       defaultValue: 0,
+    },
+    currency: {
+      type: DataTypes.STRING(3),
+      allowNull: false,
+      defaultValue: "USD",
     },
     createdAt: {
       type: DataTypes.DATE,

@@ -2,14 +2,15 @@ import { Account } from "../../models/accounts.model";
 import { Op, Transaction as SequelizeTransaction } from "sequelize";
 import { Transaction } from "../../models/transactions.model";
 import { sequelize } from "../../config/database";
+import { validateCurrency } from "../../utils/validation";
 import type { PaginationOptions, SortOrder } from "../../utils/query.helper";
 
-const accountEditableFields = ["name", "type", "balance"] as const;
+const accountEditableFields = ["name", "type", "balance", "currency"] as const;
 
 const pickAccountPayload = (
-  payload: Partial<{ name: string; type: string; balance: number }>,
+  payload: Partial<{ name: string; type: string; balance: number; currency: string }>,
 ) => {
-  const cleanPayload: Partial<{ name: string; type: string; balance: number; updatedAt: Date }> = {};
+  const cleanPayload: Partial<{ name: string; type: string; balance: number; currency: string; updatedAt: Date }> = {};
 
   for (const field of accountEditableFields) {
     if (payload[field] !== undefined) {
@@ -25,13 +26,14 @@ export const createAccount = async (payload: {
   name: string;
   type: string;
   balance?: number;
+  currency?: string;
   idUser: number;
-  
 }) => {
   const account = await Account.create({
     name: payload.name,
     type: payload.type,
     balance: payload.balance ?? 0,
+    currency: payload.currency ? validateCurrency(payload.currency) : "USD",
     idUser: payload.idUser,
     updatedAt: new Date(),
     createdAt: new Date(),
@@ -83,15 +85,31 @@ export const getAccountById = async (
 
 
 
+// Ajustar balance de forma atómica (la suma la hace Postgres sobre el
+// NUMERIC, sin leer-modificar-escribir desde JS: evita carreras y floats)
+export const adjustBalance = async (
+  idAccount: number,
+  delta: number,
+  t?: SequelizeTransaction,
+) => {
+  await Account.increment(
+    { balance: delta },
+    { where: { idAccount }, transaction: t },
+  );
+};
+
 // Actualizar cuenta
 export const updateAccount = async (
   idAccount: number,
-  payload: Partial<{ name: string; type: string; balance: number }>,
+  payload: Partial<{ name: string; type: string; balance: number; currency: string }>,
   t?: SequelizeTransaction,
   idUser?: number,
 ) => {
   const account = await getAccountById(idAccount, idUser, t);
   const cleanPayload = pickAccountPayload(payload);
+  if (cleanPayload.currency !== undefined) {
+    cleanPayload.currency = validateCurrency(cleanPayload.currency);
+  }
   cleanPayload.updatedAt = new Date();
   await account.update(cleanPayload, { transaction: t });
   return account;
@@ -101,7 +119,14 @@ export const updateAccount = async (
 export const deleteAccount = async (idAccount: number, idUser: number) => {
   return await sequelize.transaction(async (t) => {
     const account = await getAccountById(idAccount, idUser, t);
-    await Transaction.destroy({ where: { idAccount, idUser }, transaction: t });
+    // Borra su historial, incluyendo transferencias que la tienen como destino
+    await Transaction.destroy({
+      where: {
+        idUser,
+        [Op.or]: [{ idAccount }, { idAccountTo: idAccount }],
+      },
+      transaction: t,
+    });
     await account.destroy({ transaction: t });
     return true;
   });

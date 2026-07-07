@@ -22,6 +22,13 @@ export const getDashboardSummary = async (
   //total balance dinero incial
   const totalBalance = accounts.reduce((sum: number, acc: any) => sum + Number(acc.balance), 0);
 
+  // Balance separado por moneda (sumar USD con COP no tiene sentido)
+  const totalBalanceByCurrency: Record<string, number> = {};
+  for (const acc of accounts as any[]) {
+    const currency = acc.currency || "USD";
+    totalBalanceByCurrency[currency] = (totalBalanceByCurrency[currency] || 0) + Number(acc.balance);
+  }
+
   // Agregados del período actual y anterior en paralelo
   const [currentIncome, currentExpenses, prevIncome, prevExpenses] = await Promise.all([
 
@@ -53,6 +60,7 @@ export const getDashboardSummary = async (
 
   return {
     totalBalance,
+    totalBalanceByCurrency,
     monthlyIncome:          income,
     monthlyExpenses:        expenses,
     monthlyBalance:         income - expenses,

@@ -19,8 +19,8 @@ export const createAccountController = async (req: Request, res: Response) => {
       name: req.body.name,
       type: req.body.type,
       balance: req.body.balance,
+      currency: req.body.currency,
       idUser: (req as any).user.id,
-
     });
     return res.status(201).json(new ApiResponse(true, "Cuenta creada", account));
   } catch (error: any) {
