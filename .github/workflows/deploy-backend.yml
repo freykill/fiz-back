@@ -58,3 +58,7 @@ jobs:
 
       - name: Limpiar imágenes sin uso
         run: docker image prune -f
+
+      # El enrutamiento en Caddy (egeek-caddy) es manual: agregar el bloque de
+      # deploy/caddy/fiz.caddy al Caddyfile de egeek y `caddy reload` a mano.
+      # Ver docs/deploy.md. Este workflow no toca Caddy.
