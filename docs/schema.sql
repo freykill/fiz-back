@@ -15,7 +15,9 @@ CREATE TABLE IF NOT EXISTS fiz_users (
     created_at     TIMESTAMPTZ  DEFAULT NOW(),
     updated_at     TIMESTAMPTZ  DEFAULT NOW(),
     last_login_at  TIMESTAMPTZ,
-    status         VARCHAR(2)   DEFAULT 'A'   -- 'A' = activo
+    status         VARCHAR(2)   DEFAULT 'A',  -- 'A' = activo, 'I' = inactivo
+
+    CONSTRAINT chk_users_status CHECK (status IN ('A', 'I'))
 );
 
 -- ─── Cuentas ───────────────────────────────────────────────────────
@@ -28,7 +30,11 @@ CREATE TABLE IF NOT EXISTS fiz_accounts (
     created_at  TIMESTAMPTZ   DEFAULT NOW(),
     updated_at  TIMESTAMPTZ   DEFAULT NOW(),
     id_user     INTEGER       NOT NULL
-                REFERENCES fiz_users (id_user) ON DELETE CASCADE
+                REFERENCES fiz_users (id_user) ON DELETE CASCADE,
+
+    CONSTRAINT chk_accounts_currency CHECK (currency ~ '^[A-Z]{3}$'),
+    -- Dos cuentas del mismo usuario no pueden llamarse igual
+    CONSTRAINT uq_accounts_user_name UNIQUE (id_user, name)
 );
 
 CREATE INDEX IF NOT EXISTS idx_accounts_user ON fiz_accounts (id_user);
@@ -43,7 +49,9 @@ CREATE TABLE IF NOT EXISTS fiz_categories (
     id_user      INTEGER      NOT NULL
                  REFERENCES fiz_users (id_user) ON DELETE CASCADE,
 
-    CONSTRAINT chk_categories_type CHECK (type IN ('INCOME', 'EXPENSE'))
+    CONSTRAINT chk_categories_type CHECK (type IN ('INCOME', 'EXPENSE')),
+    -- Dos categorías del mismo usuario no pueden llamarse igual
+    CONSTRAINT uq_categories_user_name UNIQUE (id_user, name)
 );
 
 CREATE INDEX IF NOT EXISTS idx_categories_user ON fiz_categories (id_user);
@@ -67,7 +75,11 @@ CREATE TABLE IF NOT EXISTS fiz_transactions (
 
     CONSTRAINT chk_transactions_type     CHECK (type IN ('INCOME', 'EXPENSE', 'TRANSFER')),
     CONSTRAINT chk_transactions_amount   CHECK (amount > 0),
-    CONSTRAINT chk_transactions_transfer CHECK (id_account_to IS NULL OR id_account_to <> id_account)
+    CONSTRAINT chk_transactions_transfer CHECK (id_account_to IS NULL OR id_account_to <> id_account),
+    -- Un TRANSFER siempre tiene cuenta destino; INCOME/EXPENSE nunca
+    CONSTRAINT chk_transactions_transfer_to  CHECK ((type = 'TRANSFER') = (id_account_to IS NOT NULL)),
+    -- Las transferencias no llevan categoría (no son ingreso ni gasto)
+    CONSTRAINT chk_transactions_transfer_cat CHECK (type <> 'TRANSFER' OR id_category IS NULL)
 );
 
 -- El listado principal filtra por usuario y ordena por fecha:
@@ -109,8 +121,9 @@ CREATE TABLE IF NOT EXISTS fiz_user_sessions (
                    REFERENCES fiz_users (id_user) ON DELETE CASCADE
 );
 
--- El refresh y el logout buscan la sesión por token:
-CREATE INDEX IF NOT EXISTS idx_sessions_token ON fiz_user_sessions (refresh_token);
+-- El refresh y el logout buscan la sesión por token; UNIQUE porque el
+-- hash SHA-256 identifica exactamente una sesión (clave para la rotación)
+CREATE UNIQUE INDEX IF NOT EXISTS uq_sessions_token ON fiz_user_sessions (refresh_token);
 CREATE INDEX IF NOT EXISTS idx_sessions_user  ON fiz_user_sessions (id_user);
 
 -- ─── Tokens de recuperación de contraseña ──────────────────────────
@@ -124,5 +137,5 @@ CREATE TABLE IF NOT EXISTS fiz_password_reset_tokens (
                 REFERENCES fiz_users (id_user) ON DELETE CASCADE
 );
 
-CREATE INDEX IF NOT EXISTS idx_reset_tokens_token ON fiz_password_reset_tokens (token);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_reset_tokens_token ON fiz_password_reset_tokens (token);
 CREATE INDEX IF NOT EXISTS idx_reset_tokens_user  ON fiz_password_reset_tokens (id_user);

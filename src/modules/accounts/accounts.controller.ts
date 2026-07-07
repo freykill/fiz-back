@@ -1,6 +1,5 @@
 import { Request, Response } from "express";
 
-import * as UserService from "./accounts.service";
 import {
   createAccount,
   getAccountsByUser,
@@ -9,6 +8,8 @@ import {
   deleteAccount,
 } from "./accounts.service";
 import { ApiResponse } from "../../utils/apiResponse.helper";
+import { handleError } from "../../utils/appError";
+import { parseId } from "../../utils/validation";
 import { paginatedResponse, parsePagination, parseSort } from "../../utils/query.helper";
 
 
@@ -23,8 +24,8 @@ export const createAccountController = async (req: Request, res: Response) => {
       idUser: (req as any).user.id,
     });
     return res.status(201).json(new ApiResponse(true, "Cuenta creada", account));
-  } catch (error: any) {
-    return res.status(400).json(new ApiResponse(false, error.message));
+  } catch (error) {
+    return handleError(res, error);
   }
 };
 
@@ -41,37 +42,37 @@ export const getAccountsByUserController = async (req: Request, res: Response) =
     });
 
     return res.status(200).json(new ApiResponse(true, "Cuentas", paginatedResponse(rows, count, pagination)));
-  } catch (error: any) {
-    return res.status(400).json(new ApiResponse(false, error.message));
+  } catch (error) {
+    return handleError(res, error);
   }
 };
 
 // Obtener cuenta por ID
 export const getAccountByIdController = async (req: Request, res: Response) => {
   try {
-    const account = await getAccountById(Number(req.params.id), (req as any).user.id);
+    const account = await getAccountById(parseId(req.params.id, "idAccount"), (req as any).user.id);
     return res.status(200).json(new ApiResponse(true, "Cuenta", account));
-  } catch (error: any) {
-    return res.status(404).json(new ApiResponse(false, error.message));
+  } catch (error) {
+    return handleError(res, error);
   }
 };
 
 // Actualizar cuenta
 export const updateAccountController = async (req: Request, res: Response) => {
   try {
-    const account = await updateAccount(Number(req.params.id), req.body, undefined, (req as any).user.id);
+    const account = await updateAccount(parseId(req.params.id, "idAccount"), req.body, undefined, (req as any).user.id);
     return res.status(200).json(new ApiResponse(true, "Cuenta actualizada", account));
-  } catch (error: any) {
-    return res.status(400).json(new ApiResponse(false, error.message));
+  } catch (error) {
+    return handleError(res, error);
   }
 };
 
 // Eliminar cuenta
 export const deleteAccountController = async (req: Request, res: Response) => {
   try {
-    await deleteAccount(Number(req.params.id), (req as any).user.id);
+    await deleteAccount(parseId(req.params.id, "idAccount"), (req as any).user.id);
     return res.status(200).json(new ApiResponse(true, "Cuenta eliminada"));
-  } catch (error: any) {
-    return res.status(400).json(new ApiResponse(false, error.message));
+  } catch (error) {
+    return handleError(res, error);
   }
 };

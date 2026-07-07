@@ -8,6 +8,8 @@ import { ResetPassword } from "../../models/resetPassword.model";
 import { Category } from "../../models/categories.model";
 import { LoginPayload } from "../../types";
 import { normalizeEmail, validateEmail, validateName, validatePassword } from "../../utils/validation";
+import { AppError } from "../../utils/appError";
+import { sequelize } from "../../config/database";
 
 const REFRESH_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -48,26 +50,32 @@ export const register = async ({ name, email, password }: { name: string; email:
   const cleanPassword = validatePassword(password);
 
   const exists = await User.findOne({ where: { email: cleanEmail } });
-  if (exists) throw new Error("Email already exists");
+  if (exists) throw new AppError("Email already exists");
 
   const hash = await bcrypt.hash(cleanPassword, 10);
 
-  const user = await User.create({
-    name: cleanName,
-    email: cleanEmail,
-    passwordHash: hash,
-    updatedAt: new Date(),
-    createdAt: new Date(),
-    status: "A",
-  });
-
-  await Category.bulkCreate(
-    DEFAULT_CATEGORIES.map((cat) => ({
-      ...cat,
-      idUser: user.idUser,
+  // Transacción: si fallan las categorías default no queda un usuario a medias
+  const user = await sequelize.transaction(async (t) => {
+    const newUser = await User.create({
+      name: cleanName,
+      email: cleanEmail,
+      passwordHash: hash,
+      updatedAt: new Date(),
       createdAt: new Date(),
-    })),
-  );
+      status: "A",
+    }, { transaction: t });
+
+    await Category.bulkCreate(
+      DEFAULT_CATEGORIES.map((cat) => ({
+        ...cat,
+        idUser: newUser.idUser,
+        createdAt: new Date(),
+      })),
+      { transaction: t },
+    );
+
+    return newUser;
+  });
 
   return {
     id_user: user.idUser,
@@ -78,10 +86,15 @@ export const register = async ({ name, email, password }: { name: string; email:
 
 export const login = async ({ email, password, userAgent, ipAddress }: LoginPayload) => {
   const user = await User.findOne({ where: { email: normalizeEmail(email) } });
-  if (!user) throw new Error("Invalid credentials");
+  if (!user) throw new AppError("Invalid credentials", 401);
 
   const valid = await bcrypt.compare(password, user.passwordHash);
-  if (!valid) throw new Error("Invalid credentials");
+  if (!valid) throw new AppError("Invalid credentials", 401);
+
+  // status 'A' = activo; cualquier otro valor bloquea el acceso
+  if (user.status && user.status !== "A") {
+    throw new AppError("User account is disabled", 403);
+  }
 
   const accessToken = signAccessToken(user.idUser);
   const refreshToken = signRefreshToken(user.idUser);
@@ -106,8 +119,10 @@ export const login = async ({ email, password, userAgent, ipAddress }: LoginPayl
   await Session.create({
     idUser: user.idUser,
     refreshToken: hashToken(refreshToken),
-    userAgent: userAgent || "",
-    ipAddress: ipAddress || "",
+    // Truncados al tamaño de la columna: un user-agent largo no debe
+    // hacer fallar el login
+    userAgent: (userAgent || "").slice(0, 255),
+    ipAddress: (ipAddress || "").slice(0, 50),
     expiresAt: new Date(Date.now() + REFRESH_TOKEN_TTL_MS),
     createdAt: new Date(),
     revokedAt: null,
@@ -127,7 +142,7 @@ export const refreshToken = async (token: string) => {
     },
   });
 
-  if (!session) throw new Error("Invalid refresh token");
+  if (!session) throw new AppError("Invalid refresh token", 401);
 
   try {
     const decoded: any = jwt.verify(token, process.env.JWT_REFRESH_SECRET!);
@@ -144,13 +159,13 @@ export const refreshToken = async (token: string) => {
     return { accessToken, refreshToken: newRefreshToken };
   } catch (error) {
     await session.update({ revokedAt: new Date() });
-    throw new Error("Invalid refresh token");
+    throw new AppError("Invalid refresh token", 401);
   }
 };
 
 export const forgotPassword = async (email: string) => {
   const user = await User.findOne({ where: { email: normalizeEmail(email) } });
-  if (!user) throw new Error("Email not found");
+  if (!user) throw new AppError("Email not found", 404);
 
   const token = crypto.randomBytes(30).toString("hex");
 
@@ -173,8 +188,8 @@ export const resetPassword = async (token: string, password: string) => {
     where: { token, usedAt: null },
   });
 
-  if (!record) throw new Error("Invalid token");
-  if (record.expiresAt < new Date()) throw new Error("Token expired");
+  if (!record) throw new AppError("Invalid token");
+  if (record.expiresAt < new Date()) throw new AppError("Token expired");
 
   const hash = await bcrypt.hash(cleanPassword, 10);
 
@@ -190,7 +205,7 @@ export const logout = async (token: string) => {
     where: { refreshToken: hashToken(token), revokedAt: null },
   });
 
-  if (!record) throw new Error("Invalid refresh token");
+  if (!record) throw new AppError("Invalid refresh token", 401);
   await record.update({ revokedAt: new Date() });
 
   return { logout: true };

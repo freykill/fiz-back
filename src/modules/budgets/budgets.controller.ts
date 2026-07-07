@@ -8,25 +8,10 @@ import {
   deleteBudget,
 } from "./budgets.service";
 import { ApiResponse } from "../../utils/apiResponse.helper";
-import { validateMonth } from "../../utils/validation";
+import { handleError } from "../../utils/appError";
+import { parseAmount, parseId, validateMonth } from "../../utils/validation";
 
 const getUserId = (req: Request) => (req as any).user.id as number;
-
-const parseId = (value: unknown, fieldName: string) => {
-  const id = Number(value);
-  if (!Number.isInteger(id) || id <= 0) {
-    throw new Error(`${fieldName} must be a valid id`);
-  }
-  return id;
-};
-
-const parseAmount = (value: unknown) => {
-  const amount = Number(value);
-  if (!Number.isFinite(amount) || amount <= 0) {
-    throw new Error("amount must be greater than 0");
-  }
-  return amount;
-};
 
 // Crear presupuesto
 export const createBudgetController = async (req: Request, res: Response) => {
@@ -38,8 +23,8 @@ export const createBudgetController = async (req: Request, res: Response) => {
       idUser: getUserId(req),
     });
     return res.status(201).json(new ApiResponse(true, "Presupuesto creado", budget));
-  } catch (error: any) {
-    return res.status(400).json(new ApiResponse(false, error.message));
+  } catch (error) {
+    return handleError(res, error);
   }
 };
 
@@ -53,8 +38,8 @@ export const getBudgetsByUserController = async (req: Request, res: Response) =>
 
     const budgets = await getBudgetsByUser(getUserId(req), month);
     return res.status(200).json(new ApiResponse(true, "Presupuestos", budgets));
-  } catch (error: any) {
-    return res.status(400).json(new ApiResponse(false, error.message));
+  } catch (error) {
+    return handleError(res, error);
   }
 };
 
@@ -63,8 +48,8 @@ export const getBudgetByIdController = async (req: Request, res: Response) => {
   try {
     const budget = await getBudgetById(parseId(req.params.id, "idBudget"), getUserId(req));
     return res.status(200).json(new ApiResponse(true, "Presupuesto", budget));
-  } catch (error: any) {
-    return res.status(404).json(new ApiResponse(false, error.message));
+  } catch (error) {
+    return handleError(res, error);
   }
 };
 
@@ -77,8 +62,8 @@ export const updateBudgetController = async (req: Request, res: Response) => {
       { amount: parseAmount(req.body.amount) },
     );
     return res.status(200).json(new ApiResponse(true, "Presupuesto actualizado", budget));
-  } catch (error: any) {
-    return res.status(400).json(new ApiResponse(false, error.message));
+  } catch (error) {
+    return handleError(res, error);
   }
 };
 
@@ -87,7 +72,7 @@ export const deleteBudgetController = async (req: Request, res: Response) => {
   try {
     await deleteBudget(parseId(req.params.id, "idBudget"), getUserId(req));
     return res.status(200).json(new ApiResponse(true, "Presupuesto eliminado"));
-  } catch (error: any) {
-    return res.status(400).json(new ApiResponse(false, error.message));
+  } catch (error) {
+    return handleError(res, error);
   }
 };

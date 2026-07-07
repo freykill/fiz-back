@@ -3,6 +3,7 @@ import { Budget } from "../../models/budgets.model";
 import { Category } from "../../models/categories.model";
 import { Transaction } from "../../models/transactions.model";
 import { getCategoryById } from "../categories/categories.service";
+import { AppError } from "../../utils/appError";
 
 // Rango de fechas [inicio de mes, inicio del mes siguiente) para un "YYYY-MM".
 // En UTC, igual que como se parsean las fechas "YYYY-MM-DD" al crear
@@ -21,12 +22,18 @@ export const createBudget = async (payload: {
   idCategory: number;
   idUser: number;
 }) => {
-  await getCategoryById(payload.idCategory, payload.idUser);
+  const category = await getCategoryById(payload.idCategory, payload.idUser);
+
+  // El avance del presupuesto solo suma transacciones EXPENSE: un
+  // presupuesto sobre una categoría INCOME jamás registraría gasto
+  if (category.type !== "EXPENSE") {
+    throw new AppError("Budgets can only be created for EXPENSE categories");
+  }
 
   const exists = await Budget.findOne({
     where: { idUser: payload.idUser, idCategory: payload.idCategory, month: payload.month },
   });
-  if (exists) throw new Error("A budget for that category and month already exists");
+  if (exists) throw new AppError("A budget for that category and month already exists");
 
   return await Budget.create({
     amount: payload.amount,
@@ -94,7 +101,7 @@ export const getBudgetsByUser = async (idUser: number, month: string) => {
 // Obtener presupuesto por ID
 export const getBudgetById = async (idBudget: number, idUser: number) => {
   const budget = await Budget.findOne({ where: { idBudget, idUser } });
-  if (!budget) throw new Error("Budget not found");
+  if (!budget) throw new AppError("Budget not found", 404);
   return budget;
 };
 

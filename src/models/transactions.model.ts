@@ -5,7 +5,7 @@ interface TransactionAttributes {
   idTransaction?: number;
   type: string;
   amount: number;
-  description?: string;
+  description?: string | null;
   transactionDate: Date;
   createdAt?: Date;
   idUser: number;

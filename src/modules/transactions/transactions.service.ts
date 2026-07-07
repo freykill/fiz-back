@@ -1,5 +1,6 @@
 import { Transaction } from "../../models/transactions.model";
 import { Op, Transaction as SequelizeTransaction } from "sequelize";
+import { AppError } from "../../utils/appError";
 import type { PaginationOptions, SortOrder } from "../../utils/query.helper";
 
 const transactionEditableFields = [
@@ -16,7 +17,7 @@ const pickTransactionPayload = (
   payload: Partial<{
     type: string;
     amount: number;
-    description: string;
+    description: string | null;
     transactionDate: Date;
     idAccount: number;
     idAccountTo: number | null;
@@ -26,7 +27,7 @@ const pickTransactionPayload = (
   const cleanPayload: Partial<{
     type: string;
     amount: number;
-    description: string;
+    description: string | null;
     transactionDate: Date;
     idAccount: number;
     idAccountTo: number | null;
@@ -46,7 +47,7 @@ const pickTransactionPayload = (
 export const createTransaction = async (payload: {
   type: string;
   amount: number;
-  description?: string;
+  description?: string | null;
   transactionDate: Date;
   idUser: number;
   idAccount: number;
@@ -134,7 +135,7 @@ export const getTransactionById = async (
     where: idUser ? { idTransaction, idUser } : { idTransaction },
     transaction: t,
   });
-  if (!transaction) throw new Error("Transaction not found");
+  if (!transaction) throw new AppError("Transaction not found", 404);
   return transaction;
 };
 
@@ -144,7 +145,7 @@ export const updateTransaction = async (
   payload: Partial<{
     type: string;
     amount: number;
-    description: string;
+    description: string | null;
     transactionDate: Date;
     idAccount: number;
     idAccountTo: number | null;

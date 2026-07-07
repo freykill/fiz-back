@@ -1,8 +1,10 @@
 import { Category } from "../../models/categories.model";
 import { Transaction } from "../../models/transactions.model";
+import { Budget } from "../../models/budgets.model";
 import { Op, Transaction as SequelizeTransaction } from "sequelize";
 import { sequelize } from "../../config/database";
-import { validateCategoryType } from "../../utils/validation";
+import { validateCategoryType, validateColor, validateRequiredString } from "../../utils/validation";
+import { AppError } from "../../utils/appError";
 import type { PaginationOptions, SortOrder } from "../../utils/query.helper";
 
 const categoryEditableFields = ["name", "type", "color"] as const;
@@ -28,11 +30,11 @@ export const createCategory = async (payload: {
   color?: string;
   idUser: number;
 }) => {
-  
+
   const category = await Category.create({
-    name: payload.name,
+    name: validateRequiredString(payload.name, "name", 100),
     type: validateCategoryType(payload.type),
-    color: payload.color,
+    color: validateColor(payload.color) ?? undefined,
     idUser: payload.idUser,
     createdAt: new Date(),
   });
@@ -77,7 +79,7 @@ export const getCategoryById = async (
     where: idUser ? { idCategory, idUser } : { idCategory },
     transaction: t,
   });
-  if (!category) throw new Error("Category not found");
+  if (!category) throw new AppError("Category not found", 404);
   return category;
 };
 
@@ -90,8 +92,27 @@ export const updateCategory = async (
 ) => {
   const category = await getCategoryById(idCategory, idUser);
   const cleanPayload = pickCategoryPayload(payload);
+  if (cleanPayload.name !== undefined) {
+    cleanPayload.name = validateRequiredString(cleanPayload.name, "name", 100);
+  }
+  if (cleanPayload.color !== undefined) {
+    cleanPayload.color = validateColor(cleanPayload.color) as any;
+  }
   if (cleanPayload.type !== undefined) {
     cleanPayload.type = validateCategoryType(cleanPayload.type);
+
+    // Cambiar el tipo con movimientos/presupuestos existentes dejaría
+    // gastos apuntando a una categoría INCOME (o viceversa): se bloquea
+    if (cleanPayload.type !== category.type) {
+      const usedByTransactions = await Transaction.count({ where: { idCategory, idUser } });
+      if (usedByTransactions > 0) {
+        throw new AppError("Cannot change the type of a category that has transactions");
+      }
+      const usedByBudgets = await Budget.count({ where: { idCategory, idUser } });
+      if (usedByBudgets > 0) {
+        throw new AppError("Cannot change the type of a category that has budgets");
+      }
+    }
   }
   await category.update(cleanPayload);
   return category;

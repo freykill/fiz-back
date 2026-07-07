@@ -16,7 +16,9 @@ import {
 
 import { getCategoryById } from "../categories/categories.service";
 import { ApiResponse } from "../../utils/apiResponse.helper";
+import { AppError, handleError } from "../../utils/appError";
 import { sequelize } from "../../config/database";
+import { parseAmount, parseDate, parseId, validateOptionalString } from "../../utils/validation";
 import { paginatedResponse, parsePagination, parseSort } from "../../utils/query.helper";
 
 const allowedTransactionTypes = ["INCOME", "EXPENSE", "TRANSFER"] as const;
@@ -24,36 +26,12 @@ type TransactionType = (typeof allowedTransactionTypes)[number];
 
 const getUserId = (req: Request) => (req as any).user.id as number;
 
-const parseId = (value: unknown, fieldName: string) => {
-  const id = Number(value);
-  if (!Number.isInteger(id) || id <= 0) {
-    throw new Error(`${fieldName} must be a valid id`);
-  }
-  return id;
-};
-
-const parseAmount = (value: unknown, fieldName = "amount") => {
-  const amount = Number(value);
-  if (!Number.isFinite(amount) || amount <= 0) {
-    throw new Error(`${fieldName} must be greater than 0`);
-  }
-  return amount;
-};
-
 const parseTransactionType = (value: unknown): TransactionType => {
   const type = String(value || "").toUpperCase();
   if (!allowedTransactionTypes.includes(type as TransactionType)) {
-    throw new Error("type must be INCOME, EXPENSE or TRANSFER");
+    throw new AppError("type must be INCOME, EXPENSE or TRANSFER");
   }
   return type as TransactionType;
-};
-
-const parseTransactionDate = (value: unknown) => {
-  const date = new Date(value as string);
-  if (Number.isNaN(date.getTime())) {
-    throw new Error("transactionDate must be a valid date");
-  }
-  return date;
 };
 
 const parseOptionalId = (value: unknown, fieldName: string) => {
@@ -69,24 +47,25 @@ const parseOptionalDate = (value: unknown, fieldName: string) => {
     return undefined;
   }
 
-  const date = new Date(value as string);
-  if (Number.isNaN(date.getTime())) {
-    throw new Error(`${fieldName} must be a valid date`);
-  }
-
-  return date;
+  return parseDate(value, fieldName);
 };
 
+// Valida propiedad Y coherencia: un gasto no puede colgar de una
+// categoría INCOME (ensucia presupuestos y reportes por categoría)
 const validateCategoryOwnership = async (
   idCategory: unknown,
   idUser: number,
+  transactionType: TransactionType,
 ) => {
   if (idCategory === undefined || idCategory === null || idCategory === "") {
     return null;
   }
 
   const parsedIdCategory = parseId(idCategory, "idCategory");
-  await getCategoryById(parsedIdCategory, idUser);
+  const category = await getCategoryById(parsedIdCategory, idUser);
+  if (category.type !== transactionType) {
+    throw new AppError(`idCategory must be a ${transactionType} category`);
+  }
   return parsedIdCategory;
 };
 
@@ -129,17 +108,23 @@ const applyBalanceEffects = async (
 const resolveAccountTo = async (
   type: TransactionType,
   rawIdAccountTo: unknown,
-  idAccount: number,
+  sourceAccount: { idAccount: number; currency: string },
   idUser: number,
   t: SequelizeTransaction,
 ) => {
   if (type !== "TRANSFER") return null;
 
   const idAccountTo = parseId(rawIdAccountTo, "idAccountTo");
-  if (idAccountTo === idAccount) {
-    throw new Error("idAccountTo must be a different account");
+  if (idAccountTo === sourceAccount.idAccount) {
+    throw new AppError("idAccountTo must be a different account");
   }
-  await getAccountById(idAccountTo, idUser, t);
+  const accountTo = await getAccountById(idAccountTo, idUser, t);
+
+  // Sin conversión de divisas, transferir entre monedas distintas
+  // movería el mismo número en dos monedas diferentes
+  if (accountTo.currency !== sourceAccount.currency) {
+    throw new AppError("Both accounts must have the same currency");
+  }
   return idAccountTo;
 };
 
@@ -154,20 +139,21 @@ export const createTransactionController = async (
     const type = parseTransactionType(req.body.type);
     const amount = parseAmount(req.body.amount);
     const idAccount = parseId(req.body.idAccount, "idAccount");
-    const transactionDate = parseTransactionDate(req.body.transactionDate);
+    const transactionDate = parseDate(req.body.transactionDate, "transactionDate");
+    const description = validateOptionalString(req.body.description, "description", 255);
 
-    await getAccountById(idAccount, idUser, t);
-    const idAccountTo = await resolveAccountTo(type, req.body.idAccountTo, idAccount, idUser, t);
+    const sourceAccount = await getAccountById(idAccount, idUser, t);
+    const idAccountTo = await resolveAccountTo(type, req.body.idAccountTo, sourceAccount, idUser, t);
 
     // Las transferencias no llevan categoría (no son ingreso ni gasto)
     const idCategory = type === "TRANSFER"
       ? null
-      : await validateCategoryOwnership(req.body.idCategory, idUser);
+      : await validateCategoryOwnership(req.body.idCategory, idUser, type);
 
     const transaction = await createTransaction({
       type,
       amount,
-      description: req.body.description,
+      description,
       transactionDate,
       idUser,
       idAccount,
@@ -179,9 +165,9 @@ export const createTransactionController = async (
 
     await t.commit();
     return res.status(201).json(new ApiResponse(true, "Transaccion creada", transaction));
-  } catch (error: any) {
+  } catch (error) {
     await t.rollback();
-    return res.status(400).json(new ApiResponse(false, error.message));
+    return handleError(res, error);
   }
 };
 
@@ -213,8 +199,8 @@ export const getTransactionsByUserController = async (
     });
 
     return res.status(200).json(new ApiResponse(true, "Transacciones", paginatedResponse(rows, count, pagination)));
-  } catch (error: any) {
-    return res.status(400).json(new ApiResponse(false, error.message));
+  } catch (error) {
+    return handleError(res, error);
   }
 };
 
@@ -226,8 +212,8 @@ export const getTransactionByIdController = async (
     const idTransaction = parseId(req.params.id, "idTransaction");
     const transaction = await getTransactionById(idTransaction, getUserId(req));
     return res.status(200).json(new ApiResponse(true, "Transaccion", transaction));
-  } catch (error: any) {
-    return res.status(404).json(new ApiResponse(false, error.message));
+  } catch (error) {
+    return handleError(res, error);
   }
 };
 
@@ -252,24 +238,29 @@ export const updateTransactionController = async (
       ? parseId(req.body.idAccount, "idAccount")
       : oldData.idAccount;
     const nextTransactionDate = req.body.transactionDate !== undefined
-      ? parseTransactionDate(req.body.transactionDate)
+      ? parseDate(req.body.transactionDate, "transactionDate")
       : oldData.transactionDate;
+    const nextDescription = validateOptionalString(req.body.description, "description", 255);
 
-    await getAccountById(nextIdAccount, idUser, t);
+    const sourceAccount = await getAccountById(nextIdAccount, idUser, t);
 
     const nextIdAccountTo = await resolveAccountTo(
       nextType,
       req.body.idAccountTo !== undefined ? req.body.idAccountTo : oldData.idAccountTo,
-      nextIdAccount,
+      sourceAccount,
       idUser,
       t,
     );
 
+    // Se revalida la categoría aunque venga de la transacción vieja:
+    // si cambió el type, la categoría anterior puede dejar de ser válida
     const nextIdCategory = nextType === "TRANSFER"
       ? null
-      : (req.body.idCategory !== undefined
-        ? await validateCategoryOwnership(req.body.idCategory, idUser)
-        : oldData.idCategory);
+      : await validateCategoryOwnership(
+        req.body.idCategory !== undefined ? req.body.idCategory : oldData.idCategory,
+        idUser,
+        nextType,
+      );
 
     // Revertir el efecto viejo y aplicar el nuevo
     await applyBalanceEffects({
@@ -284,7 +275,7 @@ export const updateTransactionController = async (
       {
         type: nextType,
         amount: nextAmount,
-        description: req.body.description,
+        description: nextDescription,
         transactionDate: nextTransactionDate,
         idAccount: nextIdAccount,
         idAccountTo: nextIdAccountTo,
@@ -303,9 +294,9 @@ export const updateTransactionController = async (
 
     await t.commit();
     return res.status(200).json(new ApiResponse(true, "Transaccion actualizada", transaction));
-  } catch (error: any) {
+  } catch (error) {
     await t.rollback();
-    return res.status(400).json(new ApiResponse(false, error.message));
+    return handleError(res, error);
   }
 };
 
@@ -332,8 +323,8 @@ export const deleteTransactionController = async (
 
     await t.commit();
     return res.status(200).json(new ApiResponse(true, "Transaccion eliminada"));
-  } catch (error: any) {
+  } catch (error) {
     await t.rollback();
-    return res.status(400).json(new ApiResponse(false, error.message));
+    return handleError(res, error);
   }
 };

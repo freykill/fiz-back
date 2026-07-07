@@ -2,8 +2,33 @@ import { Account } from "../../models/accounts.model";
 import { Op, Transaction as SequelizeTransaction } from "sequelize";
 import { Transaction } from "../../models/transactions.model";
 import { sequelize } from "../../config/database";
-import { validateCurrency } from "../../utils/validation";
+import { validateCurrency, validateRequiredString } from "../../utils/validation";
+import { AppError } from "../../utils/appError";
 import type { PaginationOptions, SortOrder } from "../../utils/query.helper";
+
+// El balance inicial puede ser 0 o negativo (ej. deuda de tarjeta),
+// pero debe ser un número válido dentro del rango de NUMERIC(14,2)
+const validateBalance = (value: unknown) => {
+  const balance = Number(value);
+  if (!Number.isFinite(balance) || Math.abs(balance) > 999_999_999_999.99) {
+    throw new AppError("balance must be a valid number");
+  }
+  return Math.round(balance * 100) / 100;
+};
+
+// Nombre único por usuario (respaldado por UNIQUE en la BD)
+const assertNameAvailable = async (
+  idUser: number,
+  name: string,
+  excludeIdAccount?: number,
+) => {
+  const where: any = { idUser, name };
+  if (excludeIdAccount) {
+    where.idAccount = { [Op.ne]: excludeIdAccount };
+  }
+  const exists = await Account.findOne({ where });
+  if (exists) throw new AppError("An account with that name already exists");
+};
 
 const accountEditableFields = ["name", "type", "balance", "currency"] as const;
 
@@ -29,10 +54,15 @@ export const createAccount = async (payload: {
   currency?: string;
   idUser: number;
 }) => {
+  const name = validateRequiredString(payload.name, "name", 100);
+  const type = validateRequiredString(payload.type, "type", 20).toUpperCase();
+
+  await assertNameAvailable(payload.idUser, name);
+
   const account = await Account.create({
-    name: payload.name,
-    type: payload.type,
-    balance: payload.balance ?? 0,
+    name,
+    type,
+    balance: payload.balance !== undefined ? validateBalance(payload.balance) : 0,
     currency: payload.currency ? validateCurrency(payload.currency) : "USD",
     idUser: payload.idUser,
     updatedAt: new Date(),
@@ -79,7 +109,7 @@ export const getAccountById = async (
     where: idUser ? { idAccount, idUser } : { idAccount },
     transaction: t,
   });
-  if (!account) throw new Error("Account not found");
+  if (!account) throw new AppError("Account not found", 404);
   return account;
 };
 
@@ -107,6 +137,16 @@ export const updateAccount = async (
 ) => {
   const account = await getAccountById(idAccount, idUser, t);
   const cleanPayload = pickAccountPayload(payload);
+  if (cleanPayload.name !== undefined) {
+    cleanPayload.name = validateRequiredString(cleanPayload.name, "name", 100);
+    await assertNameAvailable(account.idUser, cleanPayload.name, account.idAccount);
+  }
+  if (cleanPayload.type !== undefined) {
+    cleanPayload.type = validateRequiredString(cleanPayload.type, "type", 20).toUpperCase();
+  }
+  if (cleanPayload.balance !== undefined) {
+    cleanPayload.balance = validateBalance(cleanPayload.balance);
+  }
   if (cleanPayload.currency !== undefined) {
     cleanPayload.currency = validateCurrency(cleanPayload.currency);
   }

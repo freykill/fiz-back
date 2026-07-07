@@ -1,5 +1,7 @@
 import { Request, Response } from "express";
 import { ApiResponse } from "../../utils/apiResponse.helper";
+import { handleError } from "../../utils/appError";
+import { parseDate } from "../../utils/validation";
 import {
   getDashboardSummary,
   getExpensesByCategory,
@@ -16,11 +18,11 @@ const getDateRange = (req: Request): { startDate: Date; endDate: Date } => {
   const now = new Date();
 
   const startDate = req.query.startDate
-    ? new Date(req.query.startDate as string)
+    ? parseDate(req.query.startDate, "startDate")
     : new Date(now.getFullYear(), now.getMonth(), 1);
 
   const endDate = req.query.endDate
-    ? new Date(req.query.endDate as string)
+    ? parseDate(req.query.endDate, "endDate")
     : new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
 
   return { startDate, endDate };
@@ -35,8 +37,8 @@ export const getDashboardSummaryController = async (req: Request, res: Response)
     const { startDate, endDate } = getDateRange(req);
     const data = await getDashboardSummary(idUser, startDate, endDate);
     return res.status(200).json(new ApiResponse(true, "Resumen del dashboard", data));
-  } catch (error: any) {
-    return res.status(400).json(new ApiResponse(false, error.message));
+  } catch (error) {
+    return handleError(res, error);
   }
 };
 
@@ -47,8 +49,8 @@ export const getExpensesByCategoryController = async (req: Request, res: Respons
     const { startDate, endDate } = getDateRange(req);
     const data = await getExpensesByCategory(idUser, startDate, endDate);
     return res.status(200).json(new ApiResponse(true, "Gastos por categoría", data));
-  } catch (error: any) {
-    return res.status(400).json(new ApiResponse(false, error.message));
+  } catch (error) {
+    return handleError(res, error);
   }
 };
 
@@ -59,8 +61,8 @@ export const getIncomeByCategoryController = async (req: Request, res: Response)
     const { startDate, endDate } = getDateRange(req);
     const data = await getIncomeByCategory(idUser, startDate, endDate);
     return res.status(200).json(new ApiResponse(true, "Ingresos por categoría", data));
-  } catch (error: any) {
-    return res.status(400).json(new ApiResponse(false, error.message));
+  } catch (error) {
+    return handleError(res, error);
   }
 };
 
@@ -68,11 +70,13 @@ export const getIncomeByCategoryController = async (req: Request, res: Response)
 export const getRecentTransactionsController = async (req: Request, res: Response) => {
   try {
     const idUser = (req as any).user.id;
-    const limit  = req.query.limit ? parseInt(req.query.limit as string, 10) : 5;
+    // Clamp 1..100: un limit gigante (o NaN) no debe tumbar la consulta
+    const rawLimit = parseInt(req.query.limit as string, 10);
+    const limit = Math.min(Math.max(Number.isNaN(rawLimit) ? 5 : rawLimit, 1), 100);
     const data   = await getRecentTransactions(idUser, limit);
     return res.status(200).json(new ApiResponse(true, "Transacciones recientes", data));
-  } catch (error: any) {
-    return res.status(400).json(new ApiResponse(false, error.message));
+  } catch (error) {
+    return handleError(res, error);
   }
 };
 
@@ -82,8 +86,8 @@ export const getAccountsSummaryController = async (req: Request, res: Response) 
     const idUser = (req as any).user.id;
     const data   = await getAccountsSummary(idUser);
     return res.status(200).json(new ApiResponse(true, "Cuentas", data));
-  } catch (error: any) {
-    return res.status(400).json(new ApiResponse(false, error.message));
+  } catch (error) {
+    return handleError(res, error);
   }
 };
 
@@ -94,7 +98,7 @@ export const getMonthlyEvolutionController = async (req: Request, res: Response)
     const { startDate, endDate } = getDateRange(req);
     const data = await getMonthlyEvolution(idUser, startDate, endDate);
     return res.status(200).json(new ApiResponse(true, "Evolución mensual", data));
-  } catch (error: any) {
-    return res.status(400).json(new ApiResponse(false, error.message));
+  } catch (error) {
+    return handleError(res, error);
   }
 };

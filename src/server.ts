@@ -1,11 +1,13 @@
 import app from "./app";
 import { sequelize } from "./config/database";
+import { validateEnv } from "./config/env";
 
 const PORT = process.env.PORT || 3000;
 
 (async () => {
   try {
-    
+    validateEnv();
+
     await sequelize.authenticate();
     console.log("DB conectada correctamente.");
 
