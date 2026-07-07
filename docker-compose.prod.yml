@@ -1,0 +1,32 @@
+# Compose de PRODUCCIÓN (VPS). Lo usa .github/workflows/deploy-backend.yml con -f.
+#
+# Fiz es el SEGUNDO backend del VPS: REUTILIZA el Caddy y la red de egeek en vez
+# de levantar su propio proxy (egeek-caddy ya ocupa :80/:443). Por eso aquí solo
+# está el servicio backend; el reverse-proxy/TLS lo hace el Caddy de egeek.
+#
+# La red egeek-net es EXTERNA (la crea egeek / el workflow). Caddy alcanza a este
+# backend por el nombre de contenedor "fiz-back" en su puerto interno 3000.
+# Para enrutar el dominio, agregar el bloque de docs/deploy.md al Caddyfile de egeek.
+services:
+  backend:
+    build: .
+    image: fiz-back:latest
+    container_name: fiz-back
+    restart: unless-stopped
+    ports:
+      # Solo loopback y en 3001 (egeek ya usa el 3000 del host): la API NO se
+      # expone directa a internet. Se publica en 127.0.0.1 únicamente para que el
+      # health check del workflow, que corre en el propio VPS, pueda pegarle.
+      # Caddy la alcanza por egeek-net, no por este puerto.
+      - "127.0.0.1:3001:3000"
+    env_file:
+      - .env # el workflow lo copia desde /home/fabricio/envs/fiz-back.env
+    environment:
+      # Pisa cualquier PORT del env: el mapeo de arriba asume 3000 adentro.
+      PORT: "3000"
+    networks:
+      - egeek-net
+
+networks:
+  egeek-net:
+    external: true

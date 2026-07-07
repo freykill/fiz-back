@@ -1,0 +1,22 @@
+# Lo que NO entra al build context (el Dockerfile hace COPY . .).
+# Sin esto, se copiaría el node_modules local (rompe/infla la imagen) y el
+# .env con secretos quedaría dentro de la imagen final.
+node_modules
+dist
+npm-debug.log*
+
+# Secretos: nunca dentro de la imagen (se inyectan por env_file en runtime)
+.env
+.env.*
+!.env.example
+
+# Cosas que la build (tsc) no necesita
+.git
+.github
+.vscode
+.gitignore
+docs
+*.md
+Dockerfile
+.dockerignore
+docker-compose*.yml

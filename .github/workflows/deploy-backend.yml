@@ -1,46 +1,60 @@
-name: Deploy Fiz Backend (Home Server - Docker)
+# Deploy al VPS en cada push a main (o a mano desde la pestaña Actions).
+# Corre en el runner self-hosted del VPS: sin SSH ni secrets.
+#
+# Flujo: checkout → copiar env del VPS → build → reemplazo del contenedor
+#        → health check → limpieza.
+#
+# Fiz NO usa migraciones (Sequelize, no Prisma): el esquema se gestiona a mano
+# con docs/schema.sql (aplicar una sola vez con psql; ver docs/deploy.md).
+name: Deploy Fiz Backend
 
 on:
   push:
-    branches: ["main"]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: fiz-back-prod
+  # false a propósito: cancelar a mitad podría cortar el reemplazo del contenedor.
+  cancel-in-progress: false
 
 jobs:
   deploy:
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: self-hosted
 
     steps:
-      - name: Checkout
+      - name: Checkout repo
         uses: actions/checkout@v4
 
-      - name: Build Docker image
+      - name: Copiar env de producción
+        run: cp /home/fabricio/envs/fiz-back.env .env
+
+      - name: Asegurar red compartida con egeek/Caddy
+        run: docker network create egeek-net 2>/dev/null || true
+
+      - name: Build de la imagen
+        run: docker compose -f docker-compose.prod.yml build backend
+
+      - name: Levantar backend
         run: |
-          docker build -t fiz-backend:latest .
+          # elimina el contenedor previo aunque no lo haya creado compose
+          # (p.ej. el que dejó la versión anterior del deploy con docker run)
+          docker rm -f fiz-back 2>/dev/null || true
+          docker compose -f docker-compose.prod.yml up -d --remove-orphans
 
-      - name: Stop old container (if exists)
+      - name: Health check
         run: |
-          if docker ps -a --format '{{.Names}}' | grep -q '^fiz-backend$'; then
-            docker rm -f fiz-backend
-          else
-            echo "Container fiz-backend does not exist. Skipping."
-          fi
+          echo "Esperando a que la app responda..."
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3001/health >/dev/null 2>&1; then
+              echo "OK: la app responde en /health"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "ERROR: la app no respondió. Últimos logs:"
+          docker logs --tail 100 fiz-back
+          exit 1
 
-      - name: Run container
-        run: |
-          ENV_FILE="/home/frey/deploy/fiz-backend/.env"
-
-          if [ ! -f "$ENV_FILE" ]; then
-            echo "No existe $ENV_FILE en el servidor. Crea ese archivo con tus variables."
-            exit 1
-          fi
-
-          docker run -d \
-            --name fiz-backend \
-            --restart unless-stopped \
-            --env-file "$ENV_FILE" \
-            -p 3000:3000 \
-            fiz-backend:latest
-
-      - name: Show status
-        run: |
-          docker ps --filter "name=fiz-backend"
-          docker logs --tail 50 fiz-backend
+      - name: Limpiar imágenes sin uso
+        run: docker image prune -f
