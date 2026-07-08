@@ -120,5 +120,5 @@ El despliegue continuo se dispara con GitHub Actions en cada push a `main`, que
 reconstruye la imagen y reemplaza el contenedor en el servidor.
 
 <div align="center">
-<sub>Desarrollado por <b>Fabricio Díaz</b></sub>
+<sub>Desarrollado por <b>Ivan Díaz</b></sub>
 </div>
