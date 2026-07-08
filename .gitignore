@@ -1,4 +1,24 @@
-.env
+# Dependencias
 node_modules
+
+# Build
 dist
 build
+
+# Variables de entorno / secretos
+# Se ignora cualquier .env excepto el ejemplo con placeholders.
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+
+# Sistema operativo / editor
+.DS_Store
+Thumbs.db
+
+# Claude Code (configuración/instrucciones locales, no se publican)
+.claude/
+CLAUDE.md
