@@ -5,6 +5,10 @@ import { handleError } from "../../utils/appError";
 
 export const register = async (req: Request, res: Response) => {
   try {
+    // Registro cerrado salvo que se habilite: la API es pública
+    if (process.env.ALLOW_REGISTRATION !== "true") {
+      return res.status(403).json(new ApiResponse(false, "Registration is disabled"));
+    }
     const data = await AuthService.register(req.body);
     return res.json(new ApiResponse(true, "User registered successfully", data));
   } catch (err) {
