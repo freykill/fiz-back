@@ -116,8 +116,12 @@ docker build -t fiz-back .
 docker run --rm -p 3000:3000 --env-file .env fiz-back
 ```
 
-El despliegue continuo se dispara con GitHub Actions en cada push a `main`, que
-reconstruye la imagen y reemplaza el contenedor en el servidor.
+En producción se despliega con Coolify usando este `Dockerfile` (build pack
+"Dockerfile", puerto 3000, health check en `/health`). Las variables de
+`.env.example` se cargan en Coolify, no van en la imagen.
+
+El esquema de la base no se crea solo (no hay `sync`, migraciones ni seeds):
+hay que aplicarlo a mano con `psql` antes del primer arranque.
 
 <div align="center">
 <sub>Desarrollado por <b>Ivan Díaz</b></sub>
