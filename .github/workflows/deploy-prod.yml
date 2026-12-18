@@ -1,0 +1,53 @@
+# Deploy a PRODUCCIÓN: cada push a "main" (o a mano desde la pestaña Actions).
+# Corre en el runner self-hosted del VPS (etiqueta "vps"): sin SSH ni secrets.
+# No hace nada hasta que exista un runner con la etiqueta "vps".
+#
+# Flujo: checkout → comprobar .env → red → build + reemplazo → health check → limpieza.
+#
+# Fiz NO usa migraciones: el esquema se aplica a mano con docs/schema.sql (una sola vez).
+name: Deploy Fiz Backend (prod)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: fiz-back-prod
+  # false a propósito: cancelar a mitad podría cortar el reemplazo del contenedor.
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, vps]
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Comprobar el .env del servidor
+        run: |
+          test -f /srv/apps/fiz-back/.env || { echo "ERROR: falta /srv/apps/fiz-back/.env en este servidor"; exit 1; }
+
+      - name: Asegurar la red compartida con PostgreSQL
+        run: docker network create backend 2>/dev/null || true
+
+      - name: Build y levantar
+        run: docker compose up -d --build --remove-orphans
+
+      - name: Health check
+        run: |
+          echo "Esperando a que la app responda..."
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3001/health >/dev/null 2>&1; then
+              echo "OK: la app responde en /health"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "ERROR: la app no respondió. Últimos logs:"
+          docker logs --tail 100 fiz-back
+          exit 1
+
+      - name: Limpiar imágenes sin uso
+        run: docker image prune -f

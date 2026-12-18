@@ -20,3 +20,4 @@ docs
 Dockerfile
 .dockerignore
 docker-compose*.yml
+compose*.yml

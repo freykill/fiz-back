@@ -116,9 +116,23 @@ docker build -t fiz-back .
 docker run --rm -p 3000:3000 --env-file .env fiz-back
 ```
 
-En producción se despliega con Coolify usando este `Dockerfile` (build pack
-"Dockerfile", puerto 3000, health check en `/health`). Las variables de
-`.env.example` se cargan en Coolify, no van en la imagen.
+### Despliegue automático (GitHub Actions + runner self-hosted)
+
+Cada servidor tiene su propio runner, identificado por una etiqueta, y un workflow por rama:
+
+| Rama      | Workflow          | Servidor (etiqueta del runner) | Entorno    |
+| --------- | ----------------- | ------------------------------ | ---------- |
+| `develop` | `deploy-dev.yml`  | homelab (`homelab`)            | Desarrollo |
+| `main`    | `deploy-prod.yml` | VPS (`vps`)                    | Producción |
+
+Ambos usan el mismo `compose.yml`. También se pueden lanzar a mano desde la pestaña
+**Actions → Run workflow**.
+
+Convención en cada servidor (los secretos nunca pasan por GitHub):
+
+- Las variables de `.env.example` van en `/srv/apps/fiz-back/.env`, con valores propios de ese servidor.
+- Existe la red de Docker `backend`, compartida con PostgreSQL (`DB_HOST` = nombre del contenedor de la base).
+- La app queda publicada solo en `127.0.0.1:3001`; se expone hacia fuera con un proxy o Cloudflare Tunnel.
 
 El esquema de la base no se crea solo (no hay `sync`, migraciones ni seeds):
 hay que aplicarlo a mano con `psql` antes del primer arranque.

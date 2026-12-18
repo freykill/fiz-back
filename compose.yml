@@ -1,0 +1,24 @@
+# Cómo se ejecuta Fiz en un servidor (homelab = dev, VPS = prod).
+# La imagen la construye el Dockerfile; este archivo solo dice cómo correrla.
+#
+# Convención en AMBOS servidores:
+#   - Los secretos viven en /srv/apps/fiz-back/.env (nunca en el repositorio).
+#   - Existe la red de Docker "backend", compartida con PostgreSQL.
+#     DB_HOST en ese .env debe ser el nombre del contenedor de la base (postgres).
+name: fiz-back
+
+services:
+  fiz-back:
+    build: .
+    container_name: fiz-back
+    restart: unless-stopped
+    env_file: /srv/apps/fiz-back/.env
+    ports:
+      # Solo local al servidor: lo expone Cloudflare Tunnel (o el proxy), no la red.
+      - "127.0.0.1:3001:3000"
+    networks:
+      - backend
+
+networks:
+  backend:
+    external: true
