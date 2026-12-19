@@ -132,7 +132,9 @@ Convención en cada servidor (los secretos nunca pasan por GitHub):
 
 - Las variables de `.env.example` van en `/srv/apps/fiz-back/.env`, con valores propios de ese servidor.
 - Existe la red de Docker `backend`, compartida con PostgreSQL (`DB_HOST` = nombre del contenedor de la base).
-- La app queda publicada solo en `127.0.0.1:3001`; se expone hacia fuera con un proxy o Cloudflare Tunnel.
+- La app **no publica puertos** en el servidor. Un proxy Caddy (`/srv/apps/proxy`, en la misma red `backend`) la
+  alcanza como `fiz-back:3000` y la expone en la ruta `/fiz`; Cloudflare Tunnel apunta al proxy. Por ejemplo,
+  `https://api-dev.egeek.shop/fiz/health` llega a `/health` del backend (el proxy recorta el prefijo).
 
 El esquema de la base no se crea solo (no hay `sync`, migraciones ni seeds):
 hay que aplicarlo a mano con `psql` antes del primer arranque.

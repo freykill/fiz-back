@@ -13,9 +13,9 @@ services:
     container_name: fiz-back
     restart: unless-stopped
     env_file: /srv/apps/fiz-back/.env
-    ports:
-      # Solo local al servidor: lo expone Cloudflare Tunnel (o el proxy), no la red.
-      - "127.0.0.1:3001:3000"
+    # Sin "ports": este contenedor NO publica ningún puerto en el servidor.
+    # El proxy (Caddy, en /srv/apps/proxy) lo alcanza por la red "backend" como
+    # fiz-back:3000 y lo expone en la ruta /fiz. Ver el Caddyfile del servidor.
     networks:
       - backend
 
